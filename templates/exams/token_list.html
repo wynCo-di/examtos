@@ -6,103 +6,83 @@
 <div class="bg-white rounded-lg shadow-md p-6">
     <div class="flex justify-between items-center mb-6">
         <h1 class="text-2xl font-bold text-gray-800">Exam Tokens</h1>
-        <a href="{% url 'exams:generate_tokens_page' %}" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-md">
+        <a href="{% url 'exams:generate_tokens_page' %}" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded flex items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+            </svg>
             Generate New Tokens
         </a>
     </div>
     
-    {% if tokens %}
-    <div class="mb-4 flex flex-col md:flex-row md:items-center md:justify-between">
-        <div class="mb-2 md:mb-0">
-            <p class="text-gray-600">{{ tokens|length }} token{{ tokens|length|pluralize }} found</p>
-        </div>
-        <div class="flex space-x-2">
-            <select id="status-filter" class="border border-gray-300 rounded-md px-3 py-2 text-sm">
-                <option value="">All Statuses</option>
-                <option value="active">Active</option>
-                <option value="used">Used</option>
-                <option value="expired">Expired</option>
-            </select>
-            <input type="text" id="search-input" placeholder="Search tokens..." class="border border-gray-300 rounded-md px-3 py-2 text-sm">
-        </div>
-    </div>
+    {% if messages %}
+        {% for message in messages %}
+            <div class="mb-4 p-3 rounded {% if message.tags == 'error' %}bg-red-100 text-red-700{% else %}bg-green-100 text-green-700{% endif %}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
     
-    <div class="overflow-x-auto">
-        <table class="min-w-full bg-white border border-gray-200">
-            <thead>
-                <tr class="bg-gray-100">
-                    <th class="py-2 px-4 border-b text-left">Exam</th>
-                    <th class="py-2 px-4 border-b text-left">Student</th>
-                    <th class="py-2 px-4 border-b text-left">Token</th>
-                    <th class="py-2 px-4 border-b text-left">Created</th>
-                    <th class="py-2 px-4 border-b text-left">Expires</th>
-                    <th class="py-2 px-4 border-b text-left">Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for token in tokens %}
-                <tr class="hover:bg-gray-50 token-row" 
-                    data-status="{% if token.is_used %}used{% elif token.expires_at < now %}expired{% else %}active{% endif %}"
-                    data-search="{{ token.exam.title }} {{ token.student.get_full_name|default:token.student.username }} {{ token.token }}">
-                    <td class="py-2 px-4 border-b">{{ token.exam.title }}</td>
-                    <td class="py-2 px-4 border-b">{{ token.student.get_full_name|default:token.student.username }}</td>
-                    <td class="py-2 px-4 border-b font-mono bg-gray-50 text-sm">{{ token.token }}</td>
-                    <td class="py-2 px-4 border-b">{{ token.created_at|date:"M d, Y H:i" }}</td>
-                    <td class="py-2 px-4 border-b">{{ token.expires_at|date:"M d, Y H:i" }}</td>
-                    <td class="py-2 px-4 border-b">
-                        {% if token.is_used %}
-                            <span class="bg-red-100 text-red-800 text-xs px-2 py-1 rounded">Used</span>
-                        {% elif token.expires_at < now %}
-                            <span class="bg-gray-100 text-gray-800 text-xs px-2 py-1 rounded">Expired</span>
-                        {% else %}
-                            <span class="bg-green-100 text-green-800 text-xs px-2 py-1 rounded">Active</span>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+    {% if tokens %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full bg-white border border-gray-300">
+                <thead>
+                    <tr class="bg-gray-100">
+                        <th class="py-2 px-4 border-b text-left">Exam</th>
+                        <th class="py-2 px-4 border-b text-left">Student</th>
+                        <th class="py-2 px-4 border-b text-left">Token</th>
+                        <th class="py-2 px-4 border-b text-left">Created At</th>
+                        <th class="py-2 px-4 border-b text-left">Expires At</th>
+                        <th class="py-2 px-4 border-b text-left">Status</th>
+                        <th class="py-2 px-4 border-b text-left">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for token in tokens %}
+                    <tr class="border-b hover:bg-gray-50">
+                        <td class="py-2 px-4">{{ token.exam.title }}</td>
+                        <td class="py-2 px-4">{{ token.student.get_full_name|default:token.student.username }}</td>
+                        <td class="py-2 px-4 font-mono text-sm">{{ token.token|slice:":8" }}...</td>
+                        <td class="py-2 px-4">{{ token.created_at|date:"M d, Y H:i" }}</td>
+                        <td class="py-2 px-4">{{ token.expires_at|date:"M d, Y H:i" }}</td>
+                        <td class="py-2 px-4">
+                            {% if token.is_used %}
+                                <span class="bg-green-100 text-green-800 px-2 py-1 rounded text-sm">Used</span>
+                            {% elif token.expires_at < now %}
+                                <span class="bg-red-100 text-red-800 px-2 py-1 rounded text-sm">Expired</span>
+                            {% else %}
+                                <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-sm">Active</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2 px-4">
+                            {% if token.is_used %}
+                                <!-- Check if there's a submission for this token -->
+                                {% for attempt in token.exam.attempts.all %}
+                                    {% if attempt.student == token.student %}
+                                        <a href="{% url 'exams:view_submission' attempt.id %}" class="text-blue-500 hover:text-blue-700">View Submission</a>
+                                    {% endif %}
+                                {% endfor %}
+                            {% else %}
+                                <button class="text-gray-400 cursor-not-allowed" disabled>View Submission</button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     {% else %}
-    <div class="text-center py-8">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-        </svg>
-        <p class="text-gray-500">No exam tokens generated yet.</p>
-        <a href="{% url 'exams:generate_tokens_page' %}" class="mt-4 inline-block bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-md">
-            Generate Tokens
-        </a>
-    </div>
+        <div class="text-center py-8">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            <h3 class="text-lg font-medium text-gray-900 mb-1">No exam tokens generated</h3>
+            <p class="text-gray-500">Generate tokens to allow students to access exams.</p>
+            <div class="mt-4">
+                <a href="{% url 'exams:generate_tokens_page' %}" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded">
+                    Generate Tokens
+                </a>
+            </div>
+        </div>
     {% endif %}
 </div>
-
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const statusFilter = document.getElementById('status-filter');
-        const searchInput = document.getElementById('search-input');
-        const tokenRows = document.querySelectorAll('.token-row');
-        
-        function filterTokens() {
-            const statusValue = statusFilter.value.toLowerCase();
-            const searchValue = searchInput.value.toLowerCase();
-            
-            tokenRows.forEach(row => {
-                const status = row.getAttribute('data-status');
-                const searchText = row.getAttribute('data-search').toLowerCase();
-                
-                const statusMatch = !statusValue || status === statusValue;
-                const searchMatch = !searchValue || searchText.includes(searchValue);
-                
-                if (statusMatch && searchMatch) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-        }
-        
-        statusFilter.addEventListener('change', filterTokens);
-        searchInput.addEventListener('input', filterTokens);
-    });
-</script>
 {% endblock %}

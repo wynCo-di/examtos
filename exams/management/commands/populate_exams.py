@@ -1,10 +1,12 @@
 from django.core.management.base import BaseCommand
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from exams.models import Exam, ExamToken
+from exams.models import Exam, ExamToken, ExamAttempt, AttemptItem
 from testspecs.models import TestTemplate
+from testbank.models import Question
 import uuid
 from datetime import timedelta
+import random
 
 class Command(BaseCommand):
     help = 'Populate the database with sample exams and tokens for testing'
@@ -125,9 +127,55 @@ class Command(BaseCommand):
         if created:
             self.stdout.write(f'Created token for {student1.username} for {exam2.title}')
         
+        # Create sample exam attempts (submissions)
+        # Get some questions for the exams
+        questions = Question.objects.filter(created_by=instructor)[:5]
+        
+        if questions.exists():
+            # Create sample exam attempts
+            attempt1 = ExamAttempt.objects.create(
+                exam=exam1,
+                student=student1,
+                started_at=timezone.now() - timedelta(hours=1),
+                completed_at=timezone.now() - timedelta(minutes=30),
+                score=85.50,
+                is_submitted=True
+            )
+            
+            attempt2 = ExamAttempt.objects.create(
+                exam=exam1,
+                student=student2,
+                started_at=timezone.now() - timedelta(hours=2),
+                completed_at=timezone.now() - timedelta(minutes=90),
+                score=92.75,
+                is_submitted=True
+            )
+            
+            # Create attempt items (answers) for attempt1
+            for i, question in enumerate(questions):
+                AttemptItem.objects.create(
+                    attempt=attempt1,
+                    question=question,
+                    answer_text=f"This is a sample answer for question {i+1}. The student has provided a detailed response showing their understanding of the topic.",
+                    is_correct=random.choice([True, False, None]),
+                    points_awarded=random.uniform(0, float(question.points))
+                )
+            
+            # Create attempt items (answers) for attempt2
+            for i, question in enumerate(questions):
+                AttemptItem.objects.create(
+                    attempt=attempt2,
+                    question=question,
+                    answer_text=f"Another sample answer for question {i+1}. This student has demonstrated excellent knowledge of the subject matter.",
+                    is_correct=random.choice([True, False, None]),
+                    points_awarded=random.uniform(0, float(question.points))
+                )
+            
+            self.stdout.write(f'Created sample exam attempts with answers')
+        
         self.stdout.write(
             self.style.SUCCESS(
-                'Successfully populated database with sample exams and tokens.\n'
+                'Successfully populated database with sample exams, tokens, and submissions.\n'
                 'Instructor login: instructor1 / password123\n'
                 'Student logins: student1 / password123, student2 / password123'
             )

@@ -8,7 +8,7 @@
     
     <div class="mb-6 p-4 border rounded">
         <h2 class="text-xl font-semibold mb-2">{{ attempt.exam.title }}</h2>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
                 <p class="font-semibold">Student:</p>
                 <p>{{ attempt.student.get_full_name|default:attempt.student.username }}</p>
@@ -19,11 +19,20 @@
             </div>
             <div>
                 <p class="font-semibold">Score:</p>
-                <p class="text-2xl font-bold text-green-600">{{ attempt.score|default:"Not graded" }}</p>
+                {% if attempt.is_graded %}
+                    <p class="text-2xl font-bold text-green-600">{{ attempt.score|default:"0" }}%</p>
+                {% else %}
+                    <p class="text-lg text-yellow-600">Under Review</p>
+                    <p class="text-sm text-gray-500">Your exam is being graded by the instructor</p>
+                {% endif %}
             </div>
             <div>
                 <p class="font-semibold">Status:</p>
-                <p class="text-green-600">Completed</p>
+                {% if attempt.is_graded %}
+                    <p class="text-green-600">Graded</p>
+                {% else %}
+                    <p class="text-yellow-600">Under Review</p>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -39,6 +48,11 @@
                 </div>
                 <p class="mb-2"><strong>Question:</strong> {{ item.question.text }}</p>
                 <p><strong>Your Answer:</strong> {{ item.answer_text|default:"No answer provided" }}</p>
+                {% if attempt.is_graded and item.instructor_notes %}
+                <div class="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded">
+                    <p class="text-sm"><strong>Instructor Notes:</strong> {{ item.instructor_notes }}</p>
+                </div>
+                {% endif %}
             </div>
             {% endfor %}
         </div>

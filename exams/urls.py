@@ -18,4 +18,8 @@ urlpatterns = [
     path('take/<int:attempt_id>/', views.take_exam, name='take_exam'),
     path('results/<int:attempt_id>/', views.exam_results, name='exam_results'),
     path('my-exams/', views.student_exams, name='student_exams'),
+    # Instructor views for exam submissions
+    path('submissions/', views.exam_submissions_list, name='exam_submissions_list'),
+    path('submissions/<int:attempt_id>/', views.view_submission, name='view_submission'),
+    path('submissions/<int:exam_id>/all/', views.all_exam_submissions, name='all_exam_submissions'),
 ]

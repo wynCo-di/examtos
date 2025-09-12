@@ -414,6 +414,9 @@ def take_exam(request, attempt_id):
         # Mark as submitted
         attempt.is_submitted = True
         attempt.completed_at = timezone.now()
+        
+        # Try to auto-grade if possible (for now, we'll just save without scoring)
+        # In a real implementation, this would auto-grade MCQs
         attempt.save()
         
         messages.success(request, 'Exam submitted successfully!')
@@ -434,6 +437,11 @@ def exam_results(request, attempt_id):
     if not attempt.is_submitted:
         messages.error(request, 'This exam has not been submitted yet.')
         return redirect('exams:take_exam', attempt_id=attempt_id)
+    
+    # Calculate score if not already set and attempt is graded
+    if attempt.is_graded and attempt.score is None:
+        attempt.score = attempt.calculate_score()
+        attempt.save()
     
     # Get attempt items
     attempt_items = attempt.items.all()
@@ -464,10 +472,16 @@ def student_dashboard(request):
     if attempts.exists():
         avg_score = attempts.aggregate(Avg('score'))['score__avg']
     
+    # Get recent attempts
+    recent_attempts = ExamAttempt.objects.filter(
+        student=request.user
+    ).select_related('exam').order_by('-completed_at')[:5]
+    
     return render(request, 'accounts/student_dashboard.html', {
         'available_exams_count': available_exams_count,
         'completed_exams_count': completed_exams_count,
-        'avg_score': avg_score
+        'avg_score': avg_score,
+        'recent_attempts': recent_attempts
     })
 
 @login_required
@@ -485,9 +499,18 @@ def student_exams(request):
         attempts__student=request.user
     ).distinct()
     
+    # Prepare attempted exams with their attempts
+    attempted_exams_with_attempts = []
+    for exam in attempted_exams:
+        attempts = exam.attempts.filter(student=request.user)
+        attempted_exams_with_attempts.append({
+            'exam': exam,
+            'attempts': attempts
+        })
+    
     return render(request, 'exams/student_exams.html', {
         'available_exams': available_exams,
-        'attempted_exams': attempted_exams
+        'attempted_exams_with_attempts': attempted_exams_with_attempts
     })
 
 @login_required
@@ -502,4 +525,93 @@ def list_exam_tokens(request):
     return render(request, 'exams/token_list.html', {
         'tokens': tokens,
         'now': timezone.now()
+    })
+
+@login_required
+def exam_submissions_list(request):
+    """Display list of all exam submissions for instructor's exams"""
+    # Get all exam attempts for exams created by this instructor
+    submissions = ExamAttempt.objects.filter(
+        exam__created_by=request.user
+    ).select_related('exam', 'student').order_by('-completed_at')
+    
+    return render(request, 'exams/submissions_list.html', {
+        'submissions': submissions
+    })
+
+@login_required
+def all_exam_submissions(request, exam_id):
+    """Display all submissions for a specific exam"""
+    # Get the exam and verify it belongs to this instructor
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    
+    # Get all attempts for this exam
+    attempts = ExamAttempt.objects.filter(
+        exam=exam
+    ).select_related('student').order_by('-completed_at')
+    
+    return render(request, 'exams/all_exam_submissions.html', {
+        'exam': exam,
+        'attempts': attempts
+    })
+
+@login_required
+def view_submission(request, attempt_id):
+    """Display a specific exam submission with answers and scores"""
+    # Get the attempt and verify the exam belongs to this instructor
+    attempt = get_object_or_404(
+        ExamAttempt, 
+        id=attempt_id,
+        exam__created_by=request.user
+    )
+    
+    # Get all attempt items (questions and answers)
+    attempt_items = attempt.items.select_related('question').all()
+    
+    if request.method == 'POST':
+        # Handle grading submission
+        total_points = 0
+        earned_points = 0
+        
+        for item in attempt_items:
+            points_awarded = request.POST.get(f'points_awarded_{item.id}')
+            instructor_notes = request.POST.get(f'instructor_notes_{item.id}', '')
+            
+            if points_awarded is not None and points_awarded != '':
+                try:
+                    points_awarded = float(points_awarded)
+                    # Ensure points don't exceed question value
+                    max_points = float(item.question.points)
+                    points_awarded = min(points_awarded, max_points)
+                    
+                    item.points_awarded = points_awarded
+                    item.instructor_notes = instructor_notes
+                    item.save()
+                    
+                    total_points += max_points
+                    earned_points += points_awarded
+                except ValueError:
+                    # Invalid points value, skip
+                    pass
+            else:
+                # Reset points if empty
+                item.points_awarded = None
+                item.instructor_notes = instructor_notes
+                item.save()
+        
+        # Calculate and save overall score
+        if total_points > 0:
+            attempt.score = round((earned_points / total_points) * 100, 2)
+        else:
+            attempt.score = 0
+            
+        attempt.is_graded = True
+        attempt.save()
+        
+        messages.success(request, 'Exam graded successfully!')
+        return redirect('exams:view_submission', attempt_id=attempt_id)
+    
+    return render(request, 'exams/view_submission.html', {
+        'attempt': attempt,
+        'attempt_items': attempt_items
     })
