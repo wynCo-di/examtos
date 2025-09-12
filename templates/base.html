@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}EXAMTOS{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-blue-600 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex justify-between items-center">
+                <a href="{% url 'home' %}" class="text-xl font-bold">EXAMTOS</a>
+                <div class="flex space-x-4">
+                    {% if user.is_authenticated %}
+                        <span>Welcome, {{ user.username }} ({{ user.get_role_display }})</span>
+                        {% if user.role == 'instructor' or user.role == 'admin' %}
+                            <a href="{% url 'accounts:dashboard' %}" class="hover:underline">Dashboard</a>
+                        {% endif %}
+                        {% if user.role == 'student' %}
+                            <a href="{% url 'exams:student_dashboard' %}" class="hover:underline">Dashboard</a>
+                        {% endif %}
+                        {% if user.role == 'admin' %}
+                            <a href="{% url 'admin:index' %}" class="hover:underline">Admin</a>
+                        {% endif %}
+                        <a href="{% url 'accounts:logout' %}" class="hover:underline">Logout</a>
+                    {% else %}
+                        <a href="{% url 'accounts:login' %}" class="hover:underline">Login</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <main class="container mx-auto px-4 py-8">
+        {% block content %}
+        {% endblock content %}
+    </main>
+    
+    <footer class="bg-gray-800 text-white py-6 mt-12">
+        <div class="container mx-auto px-4 text-center">
+            <p>&copy; 2025 EXAMTOS - Online Exam Management System</p>
+        </div>
+    </footer>
+</body>
+</html>

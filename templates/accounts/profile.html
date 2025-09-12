@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+
+{% block title %}Profile - EXAMTOS{% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-lg shadow-md p-6 max-w-2xl mx-auto">
+    <h1 class="text-2xl font-bold mb-6">User Profile</h1>
+    
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+            <h2 class="text-lg font-semibold mb-3">Personal Information</h2>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-gray-700 font-medium">Username</label>
+                    <p class="mt-1">{{ user.username }}</p>
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium">Email</label>
+                    <p class="mt-1">{{ user.email }}</p>
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium">Role</label>
+                    <p class="mt-1">{{ user.get_role_display }}</p>
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium">Date Joined</label>
+                    <p class="mt-1">{{ user.date_joined|date:"F d, Y" }}</p>
+                </div>
+            </div>
+        </div>
+        
+        <div>
+            <h2 class="text-lg font-semibold mb-3">Activity Summary</h2>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-gray-700 font-medium">Exams Created</label>
+                    <p class="mt-1">{{ user.exams.count }}</p>
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium">Questions Added</label>
+                    <p class="mt-1">{{ user.questions.count }}</p>
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium">Templates Created</label>
+                    <p class="mt-1">{{ user.templates.count }}</p>
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium">Last Login</label>
+                    <p class="mt-1">{{ user.last_login|date:"F d, Y H:i" }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="mt-8">
+        <a href="#" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded">Edit Profile</a>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+from django.urls import path
+from . import views
+
+app_name = 'exams'
+
+urlpatterns = [
+    path('dashboard/', views.student_dashboard, name='student_dashboard'),
+    path('generate/', views.generate_exam_page, name='generate_exam'),
+    path('generate/process/', views.generate_exam, name='generate_exam_process'),
+    path('generate/validate/', views.validate_template_for_generation, name='validate_template_for_generation'),
+    path('tokens/', views.generate_tokens_page, name='generate_tokens_page'),
+    path('tokens/generate/', views.generate_exam_tokens, name='generate_exam_tokens'),
+    path('tokens/list/', views.list_exam_tokens, name='list_exam_tokens'),
+    path('generate-tokens/', views.generate_tokens, name='generate_tokens'),
+    path('validate-template/', views.validate_template_api, name='validate_template_api'),
+    path('enter-token/', views.enter_token, name='enter_token'),
+    path('access/<str:token>/', views.access_exam, name='access_exam'),
+    path('take/<int:attempt_id>/', views.take_exam, name='take_exam'),
+    path('results/<int:attempt_id>/', views.exam_results, name='exam_results'),
+    path('my-exams/', views.student_exams, name='student_exams'),
+]

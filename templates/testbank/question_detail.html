@@ -1,0 +1,86 @@
+{% extends 'accounts/instructor_base.html' %}
+
+{% block title %}Question Details - EXAMTOS{% endblock %}
+
+{% block dashboard_content %}
+<div class="bg-white rounded-lg shadow-md p-6 max-w-3xl mx-auto">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-2xl font-bold">Question Details</h1>
+        <div class="flex space-x-2">
+            <a href="{% url 'testbank:edit_question' question.id %}" class="bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded">Edit</a>
+            <a href="{% url 'testbank:question_list' %}" class="bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded">Back to List</a>
+        </div>
+    </div>
+    
+    {% if messages %}
+        {% for message in messages %}
+            <div class="mb-4 p-3 rounded {% if message.tags == 'error' %}bg-red-100 text-red-700{% else %}bg-green-100 text-green-700{% endif %}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+    
+    <div class="mb-6">
+        <h2 class="text-lg font-semibold mb-2">Question Text</h2>
+        <p class="p-4 bg-gray-50 rounded border">{{ question.text }}</p>
+    </div>
+    
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="border rounded-lg p-4">
+            <h3 class="font-semibold mb-3">Question Metadata</h3>
+            <div class="space-y-2">
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Type:</span>
+                    <span>{{ question.get_question_type_display }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Topic:</span>
+                    <span>{{ question.topic.name }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Bloom Level:</span>
+                    <span>{{ question.bloom_level.name }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Difficulty:</span>
+                    <span>{{ question.difficulty }}/5</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Points:</span>
+                    <span>{{ question.points }}</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="border rounded-lg p-4">
+            <h3 class="font-semibold mb-3">Additional Information</h3>
+            <div class="space-y-2">
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Created By:</span>
+                    <span>{{ question.created_by.username }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Created At:</span>
+                    <span>{{ question.created_at|date:"M d, Y H:i" }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Last Updated:</span>
+                    <span>{{ question.updated_at|date:"M d, Y H:i" }}</span>
+                </div>
+                <div>
+                    <span class="text-gray-600">Tags:</span>
+                    <div class="mt-1">
+                        {% if question.tags %}
+                            {% for tag in question.tags.split(',') %}
+                                <span class="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded mr-1 mb-1">{{ tag|trim }}</span>
+                            {% endfor %}
+                        {% else %}
+                            <span class="text-gray-500">No tags</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

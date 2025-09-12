@@ -1,0 +1,55 @@
+{% extends 'accounts/instructor_base.html' %}
+
+{% block title %}Question Bank - EXAMTOS{% endblock %}
+
+{% block dashboard_content %}
+<div class="bg-white rounded-lg shadow-md p-6">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-2xl font-bold">Question Bank</h1>
+        <a href="{% url 'testbank:create_question' %}" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded">Add New Question</a>
+    </div>
+    
+    <div class="mb-4">
+        <input type="text" placeholder="Search questions..." class="w-full p-2 border border-gray-300 rounded">
+    </div>
+    
+    <div class="overflow-x-auto">
+        <table class="min-w-full bg-white">
+            <thead>
+                <tr class="bg-gray-100">
+                    <th class="py-2 px-4 text-left">Question</th>
+                    <th class="py-2 px-4 text-left">Type</th>
+                    <th class="py-2 px-4 text-left">Topic</th>
+                    <th class="py-2 px-4 text-left">Bloom Level</th>
+                    <th class="py-2 px-4 text-left">Difficulty</th>
+                    <th class="py-2 px-4 text-left">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for question in questions %}
+                <tr class="border-b">
+                    <td class="py-2 px-4">{{ question.text|truncatewords:10 }}</td>
+                    <td class="py-2 px-4">{{ question.get_question_type_display }}</td>
+                    <td class="py-2 px-4">{{ question.topic.name }}</td>
+                    <td class="py-2 px-4">{{ question.bloom_level.name }}</td>
+                    <td class="py-2 px-4">{{ question.difficulty }}/5</td>
+                    <td class="py-2 px-4">
+                        <a href="{% url 'testbank:question_detail' question.id %}" class="text-blue-500 hover:text-blue-700 mr-2">View</a>
+                        <a href="{% url 'testbank:edit_question' question.id %}" class="text-green-500 hover:text-green-700 mr-2">Edit</a>
+                        <a href="#" class="text-red-500 hover:text-red-700">Delete</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="py-4 px-4 text-center">No questions found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    <div class="mt-4">
+        <!-- Pagination would go here -->
+    </div>
+</div>
+{% endblock %}

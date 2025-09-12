@@ -1,0 +1,27 @@
+from django.contrib import admin
+from .models import Exam, ExamToken, ExamAttempt, AttemptItem
+
+@admin.register(Exam)
+class ExamAdmin(admin.ModelAdmin):
+    list_display = ('title', 'template', 'created_by', 'scheduled_at', 'duration_minutes', 'is_active')
+    list_filter = ('template', 'created_by', 'is_active', 'scheduled_at')
+    search_fields = ('title', 'description')
+    readonly_fields = ('created_at',)
+
+@admin.register(ExamToken)
+class ExamTokenAdmin(admin.ModelAdmin):
+    list_display = ('exam', 'student', 'token', 'expires_at', 'is_used')
+    list_filter = ('exam', 'student', 'is_used')
+    search_fields = ('token',)
+    readonly_fields = ('created_at',)
+
+@admin.register(ExamAttempt)
+class ExamAttemptAdmin(admin.ModelAdmin):
+    list_display = ('exam', 'student', 'started_at', 'completed_at', 'score', 'is_submitted')
+    list_filter = ('exam', 'student', 'is_submitted')
+    readonly_fields = ('started_at',)
+
+@admin.register(AttemptItem)
+class AttemptItemAdmin(admin.ModelAdmin):
+    list_display = ('attempt', 'question', 'is_correct', 'points_awarded')
+    list_filter = ('attempt', 'is_correct')
