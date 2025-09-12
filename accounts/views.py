@@ -4,7 +4,11 @@ from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from exams.models import ExamToken
+from django.db.models import Count
+from exams.models import ExamToken, Exam, ExamAttempt
+from testbank.models import Question
+from testspecs.models import TestTemplate
+from accounts.models import User
 
 def login_view(request):
     if request.method == 'POST':
@@ -19,6 +23,10 @@ def login_view(request):
                 # Redirect based on user role
                 if user.role == 'student':
                     return redirect('exams:student_dashboard')
+                elif user.role == 'instructor':
+                    return redirect('accounts:instructor_dashboard')
+                elif user.role == 'admin':
+                    return redirect('accounts:admin_dashboard')
                 else:
                     return redirect('accounts:dashboard')
             else:
@@ -38,25 +46,58 @@ def logout_view(request):
 
 @login_required
 def dashboard(request):
-    # Check if user is an instructor or admin
+    """Generic dashboard that redirects to role-specific dashboard"""
+    if request.user.role == 'student':
+        return redirect('exams:student_dashboard')
+    elif request.user.role == 'instructor':
+        return redirect('accounts:instructor_dashboard')
+    elif request.user.role == 'admin':
+        return redirect('accounts:admin_dashboard')
+    else:
+        raise PermissionDenied("You don't have permission to access this page.")
+
+@login_required
+def instructor_dashboard(request):
+    """Instructor-specific dashboard"""
     if request.user.role not in ['instructor', 'admin']:
         raise PermissionDenied("You don't have permission to access this page.")
-    
-    # Get statistics for the dashboard
-    from exams.models import Exam
-    from testbank.models import Question
-    from testspecs.models import TestTemplate
-    
+
+    # Get statistics for the instructor dashboard
     questions_count = Question.objects.filter(created_by=request.user).count()
     templates_count = TestTemplate.objects.filter(created_by=request.user).count()
     exams_count = Exam.objects.filter(created_by=request.user).count()
     tokens_count = ExamToken.objects.filter(exam__created_by=request.user).count()
-    
+
     return render(request, 'dashboard.html', {
         'questions_count': questions_count,
         'templates_count': templates_count,
         'exams_count': exams_count,
         'tokens_count': tokens_count
+    })
+
+@login_required
+def admin_dashboard(request):
+    """Admin-specific dashboard with system-wide statistics"""
+    if request.user.role != 'admin':
+        raise PermissionDenied("You don't have permission to access this page.")
+
+    # Get system-wide statistics
+    total_users = User.objects.count()
+    total_instructors = User.objects.filter(role='instructor').count()
+    total_students = User.objects.filter(role='student').count()
+    total_questions = Question.objects.count()
+    total_templates = TestTemplate.objects.count()
+    total_exams = Exam.objects.count()
+    total_attempts = ExamAttempt.objects.count()
+
+    return render(request, 'admin_dashboard.html', {
+        'total_users': total_users,
+        'total_instructors': total_instructors,
+        'total_students': total_students,
+        'total_questions': total_questions,
+        'total_templates': total_templates,
+        'total_exams': total_exams,
+        'total_attempts': total_attempts
     })
 
 @login_required
