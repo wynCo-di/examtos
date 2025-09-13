@@ -60,8 +60,8 @@
                         <td class="py-2 px-4">{{ cell.question_count }}</td>
                         <td class="py-2 px-4">{{ cell.points_per_question }}</td>
                         <td class="py-2 px-4">
-                            <a href="#" class="text-blue-500 hover:text-blue-700 mr-2">Edit</a>
-                            <a href="#" class="text-red-500 hover:text-red-700">Delete</a>
+                            <a href="{% url 'testspecs:edit_specification_cell' template.id cell.id %}" class="text-blue-500 hover:text-blue-700 mr-2">Edit</a>
+                            <a href="{% url 'testspecs:delete_specification_cell' template.id cell.id %}" class="text-red-500 hover:text-red-700">Delete</a>
                         </td>
                     </tr>
                     {% empty %}
@@ -73,7 +73,7 @@
             </table>
         </div>
         <div class="mt-4">
-            <a href="#" class="bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded">Add Specification Cell</a>
+            <a href="{% url 'testspecs:add_specification_cell' template.id %}" class="bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded">Add Specification Cell</a>
         </div>
     </div>
 </div>

@@ -22,10 +22,15 @@ class SpecificationCell(models.Model):
     bloom_level = models.ForeignKey(BloomLevel, on_delete=models.CASCADE)
     question_count = models.IntegerField(default=1)
     points_per_question = models.DecimalField(max_digits=5, decimal_places=2, default=1.00)
-    
+
     def __str__(self):
         return f"{self.template.name} - {self.topic.name} - {self.bloom_level.name}"
-    
+
+    @property
+    def total_points(self):
+        """Calculate total points for this specification cell"""
+        return self.question_count * self.points_per_question
+
     class Meta:
         unique_together = ('template', 'topic', 'bloom_level')
 

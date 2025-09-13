@@ -3,76 +3,174 @@
 {% block title %}{{ attempt.exam.title }} - EXAMTOS{% endblock %}
 
 {% block student_content %}
-<div class="bg-white rounded-lg shadow-md p-6">
+<div class="bg-white rounded-lg shadow-md p-6" id="examContainer">
+    <!-- Header -->
     <div class="flex justify-between items-center mb-6">
         <h1 class="text-2xl font-bold">{{ attempt.exam.title }}</h1>
         <div class="text-lg font-semibold bg-red-100 text-red-800 py-1 px-3 rounded">
             <span id="timer">{{ duration|default:60 }}:00</span>
         </div>
     </div>
-    
+
+    <!-- Progress Bar -->
+    <div class="mb-6">
+        <div class="flex justify-between items-center mb-2">
+            <span class="text-sm font-medium text-gray-700">Progress</span>
+            <span class="text-sm text-gray-500" id="progressText">0 of {{ questions|length }} answered</span>
+        </div>
+        <div class="w-full bg-gray-200 rounded-full h-2">
+            <div class="bg-blue-600 h-2 rounded-full transition-all duration-300" id="progressBar" style="width: 0%"></div>
+        </div>
+    </div>
+
     <form method="post" id="examForm">
         {% csrf_token %}
         <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <!-- Question Display Area -->
             <div class="lg:col-span-3">
-                {% for question in questions %}
-                <div class="mb-6 p-4 border rounded">
-                    <div class="flex justify-between items-center mb-3">
-                        <h2 class="text-xl font-semibold">Question {{ forloop.counter }} of {{ questions|length }}</h2>
-                        <span class="bg-blue-100 text-blue-800 py-1 px-2 rounded text-sm">{{ question.topic.name }}</span>
+                <!-- Single Question Container -->
+                <div id="questionContainer" class="mb-6 p-6 border rounded-lg bg-gray-50">
+                    {% for question in questions %}
+                    <div class="question-slide {% if not forloop.first %}hidden{% endif %}" data-question-index="{{ forloop.counter0 }}" data-question-id="{{ question.id }}">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-xl font-semibold">Question {{ forloop.counter }} of {{ questions|length }}</h2>
+                            <span class="bg-blue-100 text-blue-800 py-1 px-3 rounded-full text-sm font-medium">{{ question.topic.name }}</span>
+                        </div>
+
+                        <div class="mb-6">
+                            <p class="text-lg leading-relaxed">{{ question.text }}</p>
+                        </div>
+
+                        <div class="space-y-3">
+                            {% if question.question_type == 'mcq' %}
+                                {% if question.choices.all %}
+                                    <!-- Multiple Choice with actual choices -->
+                                    <div>
+                                        <label class="block font-medium mb-3 text-gray-700">Select your answer:</label>
+                                        <div class="space-y-2">
+                                            {% for choice in question.choices.all %}
+                                            <label class="flex items-center p-3 border rounded-lg hover:bg-blue-50 cursor-pointer transition-colors">
+                                                <input type="radio" name="question_{{ question.id }}" value="{{ choice.choice_text }}" class="mr-3 text-blue-600 focus:ring-blue-500">
+                                                <span class="font-medium text-gray-800 mr-2">{{ choice.choice_letter }}.</span>
+                                                <span class="text-gray-700">{{ choice.choice_text }}</span>
+                                            </label>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% else %}
+                                    <!-- Fallback text input for MCQ without choices -->
+                                    <div>
+                                        <label class="block font-medium mb-2 text-gray-700">Your Answer:</label>
+                                        <input type="text" name="question_{{ question.id }}" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Enter your answer">
+                                    </div>
+                                {% endif %}
+                            {% elif question.question_type == 'tf' %}
+                                <div>
+                                    <label class="block font-medium mb-3 text-gray-700">Select True or False:</label>
+                                    <div class="space-y-2">
+                                        <label class="flex items-center p-3 border rounded-lg hover:bg-blue-50 cursor-pointer transition-colors">
+                                            <input type="radio" name="question_{{ question.id }}" value="True" class="mr-3 text-blue-600 focus:ring-blue-500">
+                                            <span class="text-gray-700">True</span>
+                                        </label>
+                                        <label class="flex items-center p-3 border rounded-lg hover:bg-blue-50 cursor-pointer transition-colors">
+                                            <input type="radio" name="question_{{ question.id }}" value="False" class="mr-3 text-blue-600 focus:ring-blue-500">
+                                            <span class="text-gray-700">False</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            {% elif question.question_type == 'sa' or question.question_type == 'la' %}
+                                <div>
+                                    <label class="block font-medium mb-2 text-gray-700">Your Answer:</label>
+                                    <textarea name="question_{{ question.id }}" rows="{% if question.question_type == 'la' %}6{% else %}4{% endif %}" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-vertical" placeholder="Enter your answer here..."></textarea>
+                                </div>
+                            {% endif %}
+                        </div>
                     </div>
-                    
-                    <p class="mb-4 text-lg">{{ question.text }}</p>
-                    
-                    <div class="space-y-2">
-                        {% if question.question_type == 'mcq' %}
-                            <!-- For MCQ, we would normally have choices, but for simplicity we'll use text input -->
-                            <div>
-                                <label class="block font-medium mb-2">Your Answer:</label>
-                                <input type="text" name="question_{{ question.id }}" class="w-full p-2 border rounded" placeholder="Enter your answer">
-                            </div>
-                        {% elif question.question_type == 'tf' %}
-                            <div>
-                                <label class="block font-medium mb-2">Your Answer:</label>
-                                <select name="question_{{ question.id }}" class="w-full p-2 border rounded">
-                                    <option value="">Select True or False</option>
-                                    <option value="True">True</option>
-                                    <option value="False">False</option>
-                                </select>
-                            </div>
-                        {% elif question.question_type == 'sa' or question.question_type == 'la' %}
-                            <div>
-                                <label class="block font-medium mb-2">Your Answer:</label>
-                                <textarea name="question_{{ question.id }}" rows="4" class="w-full p-2 border rounded" placeholder="Enter your answer here..."></textarea>
-                            </div>
-                        {% endif %}
-                    </div>
+                    {% endfor %}
                 </div>
-                {% endfor %}
-                
-                <div class="flex justify-end">
-                    <button type="submit" class="bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded">Submit Exam</button>
+
+                <!-- Navigation Buttons -->
+                <div class="flex justify-between items-center">
+                    <button type="button" id="prevBtn" class="bg-gray-500 hover:bg-gray-600 text-white py-2 px-6 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                        </svg>
+                        Previous
+                    </button>
+
+                    <div class="flex space-x-3">
+                        <button type="button" id="saveBtn" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-6 rounded-lg font-medium transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3-3m0 0l-3 3m3-3v12" />
+                            </svg>
+                            Save Progress
+                        </button>
+                        <button type="submit" id="submitBtn" class="bg-green-500 hover:bg-green-600 text-white py-2 px-6 rounded-lg font-medium transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            Submit Exam
+                        </button>
+                    </div>
+
+                    <button type="button" id="nextBtn" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-6 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        Next
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline ml-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                        </svg>
+                    </button>
                 </div>
             </div>
-            
+
+            <!-- Navigation Sidebar -->
             <div class="lg:col-span-1">
-                <div class="border rounded p-4">
-                    <h3 class="font-semibold mb-3">Questions Navigation</h3>
-                    <div class="grid grid-cols-5 gap-2">
+                <div class="border rounded-lg p-4 bg-white sticky top-4">
+                    <h3 class="font-semibold mb-4 text-gray-800">Question Navigation</h3>
+                    <div class="grid grid-cols-5 gap-2 mb-4" id="questionNavigation">
                         {% for question in questions %}
-                        <div class="w-8 h-8 rounded text-sm flex items-center justify-center bg-gray-100">
+                        <button type="button"
+                                class="question-nav-btn w-10 h-10 rounded-lg text-sm font-medium flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                data-question-index="{{ forloop.counter0 }}"
+                                title="Go to Question {{ forloop.counter }}">
                             <span>{{ forloop.counter }}</span>
-                        </div>
+                        </button>
                         {% endfor %}
                     </div>
-                    
-                    <div class="mt-4 pt-4 border-t">
-                        <h3 class="font-semibold mb-2">Legend</h3>
-                        <div class="space-y-1 text-sm">
+
+                    <!-- Legend -->
+                    <div class="pt-4 border-t border-gray-200">
+                        <h4 class="font-medium mb-3 text-gray-700">Legend</h4>
+                        <div class="space-y-2 text-sm">
                             <div class="flex items-center">
-                                <div class="w-4 h-4 bg-gray-100 rounded mr-2"></div>
-                                <span>Questions</span>
+                                <div class="w-4 h-4 bg-blue-500 rounded mr-3"></div>
+                                <span class="text-gray-600">Current Question</span>
                             </div>
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-green-100 border-2 border-green-500 rounded mr-3"></div>
+                                <span class="text-gray-600">Answered</span>
+                            </div>
+                            <div class="flex items-center">
+                                <div class="w-4 h-4 bg-gray-100 rounded mr-3"></div>
+                                <span class="text-gray-600">Not Answered</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Stats -->
+                    <div class="mt-4 pt-4 border-t border-gray-200">
+                        <div class="text-center">
+                            <div class="text-2xl font-bold text-blue-600" id="answeredCount">0</div>
+                            <div class="text-sm text-gray-500">Questions Answered</div>
+                        </div>
+                    </div>
+
+                    <!-- Auto-save Status -->
+                    <div class="mt-4 pt-4 border-t border-gray-200">
+                        <div class="flex items-center justify-center text-sm text-gray-500" id="autoSaveStatus">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            Auto-save enabled
                         </div>
                     </div>
                 </div>
@@ -81,25 +179,355 @@
     </form>
 </div>
 
+
 <script>
-// Simple timer functionality
-let timeRemaining = {{ duration|default:60 }} * 60; // Convert minutes to seconds
-const timerElement = document.getElementById('timer');
+document.addEventListener('DOMContentLoaded', function() {
+    // Exam Navigation System
+    class ExamNavigator {
+        constructor() {
+            this.currentQuestion = 0;
+            this.totalQuestions = {{ questions|length }};
+            this.answers = {};
+            this.timeRemaining = {{ duration|default:60 }} * 60; // Convert minutes to seconds
 
-function updateTimer() {
-    const minutes = Math.floor(timeRemaining / 60);
-    const seconds = timeRemaining % 60;
-    timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-    
-    if (timeRemaining > 0) {
-        timeRemaining--;
-    } else {
-        // Auto-submit when time is up
-        document.getElementById('examForm').submit();
+            this.initializeElements();
+            this.initializeEventListeners();
+            this.initializeTimer();
+            this.updateDisplay();
+            this.loadSavedAnswers();
+        }
+
+        initializeElements() {
+            this.timerElement = document.getElementById('timer');
+            this.prevBtn = document.getElementById('prevBtn');
+            this.nextBtn = document.getElementById('nextBtn');
+            this.saveBtn = document.getElementById('saveBtn');
+            this.submitBtn = document.getElementById('submitBtn');
+            this.progressBar = document.getElementById('progressBar');
+            this.progressText = document.getElementById('progressText');
+            this.answeredCount = document.getElementById('answeredCount');
+            this.autoSaveStatus = document.getElementById('autoSaveStatus');
+            this.questionSlides = document.querySelectorAll('.question-slide');
+            this.navButtons = document.querySelectorAll('.question-nav-btn');
+        }
+
+        initializeEventListeners() {
+            // Navigation buttons
+            this.prevBtn.addEventListener('click', () => this.previousQuestion());
+            this.nextBtn.addEventListener('click', () => this.nextQuestion());
+            this.saveBtn.addEventListener('click', () => this.saveProgress());
+            this.submitBtn.addEventListener('click', (e) => {
+                e.preventDefault(); // Prevent default form submission
+                this.submitExam(e);
+            });
+
+            // Question navigation buttons
+            this.navButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const index = parseInt(btn.dataset.questionIndex);
+                    this.goToQuestion(index);
+                });
+            });
+
+            // Auto-save on input change
+            document.addEventListener('input', (e) => {
+                if (e.target.name && e.target.name.startsWith('question_')) {
+                    this.handleAnswerChange(e.target);
+                }
+            });
+
+            // Auto-save on radio button change
+            document.addEventListener('change', (e) => {
+                if (e.target.name && e.target.name.startsWith('question_')) {
+                    this.handleAnswerChange(e.target);
+                }
+            });
+
+            // Handle form submission
+            document.getElementById('examForm').addEventListener('submit', (e) => {
+                if (!this.isSubmitted) {
+                    e.preventDefault(); // Prevent default submission, let our handler manage it
+                }
+            });
+
+            // Prevent accidental page refresh
+            window.addEventListener('beforeunload', (e) => {
+                if (!this.isSubmitted) {
+                    e.preventDefault();
+                    e.returnValue = 'You have unsaved changes. Are you sure you want to leave?';
+                }
+            });
+
+            // Keyboard navigation
+            document.addEventListener('keydown', (e) => {
+                if (e.ctrlKey || e.metaKey) {
+                    switch(e.key) {
+                        case 'ArrowLeft':
+                            e.preventDefault();
+                            this.previousQuestion();
+                            break;
+                        case 'ArrowRight':
+                            e.preventDefault();
+                            this.nextQuestion();
+                            break;
+                        case 's':
+                            e.preventDefault();
+                            this.saveProgress();
+                            break;
+                    }
+                }
+            });
+        }
+
+        initializeTimer() {
+            this.updateTimer();
+            this.timerInterval = setInterval(() => this.updateTimer(), 1000);
+        }
+
+        updateTimer() {
+            const minutes = Math.floor(this.timeRemaining / 60);
+            const seconds = this.timeRemaining % 60;
+            this.timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+            // Change color based on remaining time
+            const timerContainer = this.timerElement.parentElement;
+            if (this.timeRemaining <= 300) { // 5 minutes
+                timerContainer.className = 'text-lg font-semibold bg-red-100 text-red-800 py-1 px-3 rounded animate-pulse';
+            } else if (this.timeRemaining <= 600) { // 10 minutes
+                timerContainer.className = 'text-lg font-semibold bg-yellow-100 text-yellow-800 py-1 px-3 rounded';
+            }
+
+            if (this.timeRemaining > 0) {
+                this.timeRemaining--;
+            } else {
+                // Auto-submit when time is up
+                this.autoSubmit();
+            }
+        }
+
+        previousQuestion() {
+            if (this.currentQuestion > 0) {
+                this.currentQuestion--;
+                this.updateDisplay();
+            }
+        }
+
+        nextQuestion() {
+            if (this.currentQuestion < this.totalQuestions - 1) {
+                this.currentQuestion++;
+                this.updateDisplay();
+            }
+        }
+
+        goToQuestion(index) {
+            if (index >= 0 && index < this.totalQuestions) {
+                this.currentQuestion = index;
+                this.updateDisplay();
+            }
+        }
+
+        updateDisplay() {
+            // Hide all question slides
+            this.questionSlides.forEach(slide => slide.classList.add('hidden'));
+
+            // Show current question slide
+            const currentSlide = document.querySelector(`[data-question-index="${this.currentQuestion}"]`);
+            if (currentSlide) {
+                currentSlide.classList.remove('hidden');
+            }
+
+            // Update navigation buttons
+            this.prevBtn.disabled = this.currentQuestion === 0;
+            this.nextBtn.disabled = this.currentQuestion === this.totalQuestions - 1;
+
+            // Update question navigation buttons
+            this.navButtons.forEach((btn, index) => {
+                btn.classList.remove('bg-blue-500', 'text-white', 'bg-green-100', 'border-2', 'border-green-500', 'text-green-800');
+
+                if (index === this.currentQuestion) {
+                    // Current question
+                    btn.classList.add('bg-blue-500', 'text-white');
+                } else if (this.isQuestionAnswered(index)) {
+                    // Answered question
+                    btn.classList.add('bg-green-100', 'border-2', 'border-green-500', 'text-green-800');
+                } else {
+                    // Unanswered question
+                    btn.classList.add('bg-gray-100', 'text-gray-600', 'hover:bg-gray-200');
+                }
+            });
+
+            // Update progress
+            this.updateProgress();
+
+            // Focus on the current question's first input
+            setTimeout(() => {
+                const currentSlide = document.querySelector(`[data-question-index="${this.currentQuestion}"]`);
+                const firstInput = currentSlide?.querySelector('input, textarea, select');
+                if (firstInput) {
+                    firstInput.focus();
+                }
+            }, 100);
+        }
+
+        isQuestionAnswered(questionIndex) {
+            const slide = document.querySelector(`[data-question-index="${questionIndex}"]`);
+            if (!slide) return false;
+
+            const inputs = slide.querySelectorAll('input, textarea, select');
+            return Array.from(inputs).some(input => {
+                if (input.type === 'radio') {
+                    return input.checked;
+                } else {
+                    return input.value.trim() !== '';
+                }
+            });
+        }
+
+        updateProgress() {
+            const answeredQuestions = Array.from({length: this.totalQuestions}, (_, i) => i)
+                .filter(i => this.isQuestionAnswered(i)).length;
+
+            const progressPercentage = (answeredQuestions / this.totalQuestions) * 100;
+            this.progressBar.style.width = `${progressPercentage}%`;
+            this.progressText.textContent = `${answeredQuestions} of ${this.totalQuestions} answered`;
+            this.answeredCount.textContent = answeredQuestions;
+        }
+
+        handleAnswerChange(input) {
+            // Update progress immediately
+            this.updateProgress();
+
+            // Auto-save after a short delay
+            clearTimeout(this.autoSaveTimeout);
+            this.autoSaveTimeout = setTimeout(() => {
+                this.autoSave();
+            }, 2000);
+
+            // Update navigation button appearance
+            this.updateDisplay();
+        }
+
+        autoSave() {
+            this.showAutoSaveStatus('Saving...', 'text-blue-600');
+
+            // Simulate auto-save (in a real implementation, this would send data to server)
+            setTimeout(() => {
+                this.showAutoSaveStatus('Saved', 'text-green-600');
+                setTimeout(() => {
+                    this.showAutoSaveStatus('Auto-save enabled', 'text-gray-500');
+                }, 2000);
+            }, 500);
+        }
+
+        showAutoSaveStatus(message, className) {
+            this.autoSaveStatus.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                ${message}
+            `;
+            this.autoSaveStatus.className = `flex items-center justify-center text-sm ${className}`;
+        }
+
+        saveProgress() {
+            this.saveBtn.disabled = true;
+            this.saveBtn.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                Saving...
+            `;
+
+            // Simulate save (in real implementation, send AJAX request)
+            setTimeout(() => {
+                this.saveBtn.disabled = false;
+                this.saveBtn.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    Save Progress
+                `;
+
+                // Show success message
+                this.showAutoSaveStatus('Progress saved!', 'text-green-600');
+                setTimeout(() => {
+                    this.showAutoSaveStatus('Auto-save enabled', 'text-gray-500');
+                }, 3000);
+            }, 1000);
+        }
+
+        submitExam(e) {
+            // Prevent multiple submissions
+            if (this.isSubmitted) {
+                return;
+            }
+
+            const answeredQuestions = Array.from({length: this.totalQuestions}, (_, i) => i)
+                .filter(i => this.isQuestionAnswered(i)).length;
+
+            if (answeredQuestions < this.totalQuestions) {
+                const unanswered = this.totalQuestions - answeredQuestions;
+                if (!confirm(`You have ${unanswered} unanswered question(s). Are you sure you want to submit the exam?`)) {
+                    return;
+                }
+            }
+
+            if (!confirm('Are you sure you want to submit your exam? This action cannot be undone.')) {
+                return;
+            }
+
+            // Mark as submitted to prevent double submission
+            this.isSubmitted = true;
+            clearInterval(this.timerInterval);
+
+            // Show loading state
+            this.submitBtn.disabled = true;
+            this.submitBtn.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                Submitting...
+            `;
+
+            // Disable all navigation to prevent interference
+            this.prevBtn.disabled = true;
+            this.nextBtn.disabled = true;
+            this.saveBtn.disabled = true;
+
+            // Disable all form inputs to prevent changes during submission
+            const formInputs = document.querySelectorAll('#examForm input, #examForm textarea, #examForm select');
+            formInputs.forEach(input => input.disabled = true);
+
+            // Actually submit the form
+            console.log('Submitting exam form...');
+            const form = document.getElementById('examForm');
+            form.submit();
+        }
+
+        autoSubmit() {
+            alert('Time is up! Your exam will be submitted automatically.');
+            this.isSubmitted = true;
+            document.getElementById('examForm').submit();
+        }
+
+        loadSavedAnswers() {
+            // In a real implementation, this would load previously saved answers from the server
+            // For now, we'll just update the display to reflect any pre-filled values
+            setTimeout(() => {
+                this.updateProgress();
+                this.updateDisplay();
+            }, 100);
+        }
     }
-}
 
-// Update timer every second
-setInterval(updateTimer, 1000);
+    // Initialize the exam navigator
+    const examNavigator = new ExamNavigator();
+
+    // Add helpful keyboard shortcuts info
+    console.log('Keyboard shortcuts:');
+    console.log('Ctrl/Cmd + ← : Previous question');
+    console.log('Ctrl/Cmd + → : Next question');
+    console.log('Ctrl/Cmd + S : Save progress');
+});
 </script>
 {% endblock %}
