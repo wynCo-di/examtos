@@ -723,8 +723,16 @@ def list_exam_tokens(request):
     for token in tokens:
         grouped_tokens[token.exam].append(token)
 
-    # Convert to list of tuples for template
-    exam_tokens = [(exam, tokens_list) for exam, tokens_list in grouped_tokens.items()]
+    # Sort each group's tokens by created_at descending (most recent first)
+    # and convert to list of tuples for template
+    exam_tokens = []
+    for exam, tokens_list in grouped_tokens.items():
+        # Sort tokens within each exam group by creation date (newest first)
+        sorted_tokens = sorted(tokens_list, key=lambda t: t.created_at, reverse=True)
+        exam_tokens.append((exam, sorted_tokens))
+
+    # Sort exam groups by exam creation date (newest exams first)
+    exam_tokens.sort(key=lambda x: x[0].created_at, reverse=True)
 
     return render(request, 'exams/token_list.html', {
         'exam_tokens': exam_tokens,
@@ -750,6 +758,61 @@ def delete_exam_token(request, token_id):
 
         except Exception as e:
             messages.error(request, f'Error deleting token: {str(e)}')
+
+    return redirect('exams:list_exam_tokens')
+
+@login_required
+def bulk_delete_exam_tokens(request):
+    """Delete multiple exam tokens at once"""
+    if request.method == 'POST':
+        try:
+            # Get the list of token IDs from the form
+            token_ids = request.POST.getlist('token_ids')
+
+            if not token_ids:
+                messages.error(request, 'No tokens selected for deletion.')
+                return redirect('exams:list_exam_tokens')
+
+            # Get tokens that belong to the current user's exams
+            tokens = ExamToken.objects.filter(
+                id__in=token_ids,
+                exam__created_by=request.user
+            ).select_related('student', 'exam')
+
+            if not tokens.exists():
+                messages.error(request, 'No valid tokens found for deletion.')
+                return redirect('exams:list_exam_tokens')
+
+            # Separate used and unused tokens
+            used_tokens = []
+            unused_tokens = []
+
+            for token in tokens:
+                if token.is_used:
+                    used_tokens.append(token)
+                else:
+                    unused_tokens.append(token)
+
+            # Delete unused tokens
+            deleted_count = 0
+            if unused_tokens:
+                for token in unused_tokens:
+                    token.delete()
+                    deleted_count += 1
+
+            # Prepare success/error messages
+            if deleted_count > 0:
+                messages.success(request, f'Successfully deleted {deleted_count} token{"s" if deleted_count != 1 else ""}.')
+
+            if used_tokens:
+                used_count = len(used_tokens)
+                messages.warning(request, f'{used_count} token{"s" if used_count != 1 else ""} could not be deleted because {"they have" if used_count != 1 else "it has"} already been used.')
+
+            if deleted_count == 0 and not used_tokens:
+                messages.error(request, 'No tokens were deleted.')
+
+        except Exception as e:
+            messages.error(request, f'Error during bulk deletion: {str(e)}')
 
     return redirect('exams:list_exam_tokens')
 

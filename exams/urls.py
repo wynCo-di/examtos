@@ -12,6 +12,7 @@ urlpatterns = [
     path('tokens/generate/', views.generate_exam_tokens, name='generate_exam_tokens'),
     path('tokens/list/', views.list_exam_tokens, name='list_exam_tokens'),
     path('tokens/delete/<int:token_id>/', views.delete_exam_token, name='delete_exam_token'),
+    path('tokens/bulk-delete/', views.bulk_delete_exam_tokens, name='bulk_delete_exam_tokens'),
     path('tokens/check/<int:exam_id>/', views.check_existing_tokens, name='check_existing_tokens'),
     path('generate-tokens/', views.generate_tokens, name='generate_tokens'),
     path('validate-template/', views.validate_template_api, name='validate_template_api'),
