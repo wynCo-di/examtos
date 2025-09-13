@@ -1,0 +1,233 @@
+{% extends 'accounts/student_base.html' %}
+
+{% block title %}History - EXAMTOS{% endblock %}
+
+{% block student_content %}
+<!-- Header Section -->
+<div class="mb-8">
+    <div class="bg-gradient-to-r from-indigo-600 to-blue-700 rounded-xl shadow-lg p-8 text-white">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-3xl font-bold mb-2">Exam History</h1>
+                <p class="text-indigo-100 text-lg">Complete record of your exam attempts and tokens</p>
+            </div>
+            <div class="hidden md:block bg-white/10 backdrop-blur-sm rounded-lg p-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-indigo-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+    <!-- Total Attempts -->
+    <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-6">
+        <div class="flex items-center">
+            <div class="bg-blue-100 rounded-lg p-3 mr-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+            </div>
+            <div>
+                <div class="text-2xl font-bold text-gray-900">{{ total_attempts }}</div>
+                <div class="text-sm text-gray-500">Total Attempts</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Total Tokens -->
+    <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-6">
+        <div class="flex items-center">
+            <div class="bg-green-100 rounded-lg p-3 mr-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1721 9z" />
+                </svg>
+            </div>
+            <div>
+                <div class="text-2xl font-bold text-gray-900">{{ total_tokens }}</div>
+                <div class="text-sm text-gray-500">Total Tokens</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Unused Tokens -->
+    <div class="bg-white rounded-xl shadow-lg border border-gray-200 p-6">
+        <div class="flex items-center">
+            <div class="bg-yellow-100 rounded-lg p-3 mr-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <div>
+                <div class="text-2xl font-bold text-gray-900">{{ unused_tokens|length }}</div>
+                <div class="text-sm text-gray-500">Unused Tokens</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Exam Attempts History -->
+<div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-8">
+    <div class="bg-gradient-to-r from-purple-50 to-pink-50 px-8 py-6 border-b border-gray-200">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center">
+                <div class="bg-purple-100 rounded-lg p-3 mr-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-900">Exam Attempts</h2>
+                    <p class="text-gray-600 text-sm">Complete history of your submitted exams</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-2xl font-bold text-purple-600">{{ attempts|length }}</div>
+                <div class="text-sm text-gray-500">Completed</div>
+            </div>
+        </div>
+    </div>
+    
+    {% if attempts %}
+        <div class="divide-y divide-gray-200">
+            {% for attempt in attempts %}
+            <div class="p-6 hover:bg-gray-50 transition-colors">
+                <div class="flex items-center justify-between">
+                    <div class="flex-1">
+                        <div class="flex items-start justify-between">
+                            <div class="flex-1">
+                                <h3 class="text-lg font-semibold text-gray-900 mb-2">{{ attempt.exam.title }}</h3>
+                                <div class="flex items-center space-x-6 text-sm text-gray-500 mb-3">
+                                    <div class="flex items-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h8a2 2 0 012 2v4m-4 8V9a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h8a2 2 0 002-2z" />
+                                        </svg>
+                                        Submitted: {{ attempt.completed_at|date:"M d, Y H:i" }}
+                                    </div>
+                                    <div class="flex items-center">
+                                        {% if attempt.is_graded %}
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                Graded
+                                            </span>
+                                        {% else %}
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                Under Review
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% if attempt.is_graded and attempt.score is not None %}
+                                    <div class="flex items-center">
+                                        <span class="text-2xl font-bold {% if attempt.score >= 80 %}text-green-600{% elif attempt.score >= 60 %}text-yellow-600{% else %}text-red-600{% endif %} mr-2">
+                                            {{ attempt.score }}%
+                                        </span>
+                                        <span class="text-sm text-gray-500">Final Score</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+                            <div class="ml-6">
+                                <a href="{% url 'exams:exam_results' attempt.id %}" 
+                                   class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors shadow-sm">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                    </svg>
+                                    View Results
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="text-center py-16">
+            <div class="mx-auto h-24 w-24 text-gray-400 mb-6">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+            </div>
+            <h3 class="text-xl font-medium text-gray-900 mb-2">No exam history yet</h3>
+            <p class="text-gray-500 mb-8 max-w-md mx-auto">
+                You haven't completed any exams yet. Start by taking an available exam.
+            </p>
+            <a href="{% url 'exams:student_exams' %}" 
+               class="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                View Available Exams
+            </a>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Token History -->
+{% if unused_tokens %}
+<div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+    <div class="bg-gradient-to-r from-green-50 to-emerald-50 px-8 py-6 border-b border-gray-200">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center">
+                <div class="bg-green-100 rounded-lg p-3 mr-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1721 9z" />
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-900">Available Tokens</h2>
+                    <p class="text-gray-600 text-sm">Tokens you can still use to access exams</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-2xl font-bold text-green-600">{{ unused_tokens|length }}</div>
+                <div class="text-sm text-gray-500">Available</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="divide-y divide-gray-200">
+        {% for token in unused_tokens %}
+        <div class="p-6 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center justify-between">
+                <div class="flex-1">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2">{{ token.exam.title }}</h3>
+                    <div class="flex items-center space-x-6 text-sm text-gray-500">
+                        <div class="flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h8a2 2 0 012 2v4m-4 8V9a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h8a2 2 0 002-2z" />
+                            </svg>
+                            Created: {{ token.created_at|date:"M d, Y H:i" }}
+                        </div>
+                        <div class="flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            Expires: {{ token.expires_at|date:"M d, Y H:i" }}
+                        </div>
+                    </div>
+                </div>
+                <div class="ml-6">
+                    <a href="{% url 'exams:access_exam' token=token.token %}" 
+                       class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition-colors shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                        </svg>
+                        Start Exam
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

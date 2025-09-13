@@ -11,6 +11,8 @@ urlpatterns = [
     path('tokens/', views.generate_tokens_page, name='generate_tokens_page'),
     path('tokens/generate/', views.generate_exam_tokens, name='generate_exam_tokens'),
     path('tokens/list/', views.list_exam_tokens, name='list_exam_tokens'),
+    path('tokens/delete/<int:token_id>/', views.delete_exam_token, name='delete_exam_token'),
+    path('tokens/check/<int:exam_id>/', views.check_existing_tokens, name='check_existing_tokens'),
     path('generate-tokens/', views.generate_tokens, name='generate_tokens'),
     path('validate-template/', views.validate_template_api, name='validate_template_api'),
     path('enter-token/', views.enter_token, name='enter_token'),
@@ -18,8 +20,14 @@ urlpatterns = [
     path('take/<int:attempt_id>/', views.take_exam, name='take_exam'),
     path('results/<int:attempt_id>/', views.exam_results, name='exam_results'),
     path('my-exams/', views.student_exams, name='student_exams'),
+    path('performance/', views.student_performance, name='student_performance'),
+    path('history/', views.student_history, name='student_history'),
     # Instructor views for exam submissions
     path('submissions/', views.exam_submissions_list, name='exam_submissions_list'),
     path('submissions/<int:attempt_id>/', views.view_submission, name='view_submission'),
     path('submissions/<int:exam_id>/all/', views.all_exam_submissions, name='all_exam_submissions'),
+    # Analytics and Reports
+    path('analytics/', views.analytics_dashboard, name='analytics_dashboard'),
+    path('reports/generate/', views.generate_report, name='generate_report'),
+    path('reports/download/<str:report_type>/', views.download_report, name='download_report'),
 ]

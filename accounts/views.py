@@ -102,4 +102,31 @@ def admin_dashboard(request):
 
 @login_required
 def profile(request):
-    return render(request, 'accounts/profile.html')
+    context = {}
+
+    # Calculate different stats based on user role
+    if request.user.role in ['instructor', 'admin']:
+        # For instructors and admins, show tokens they created
+        context['tokens_count'] = ExamToken.objects.filter(exam__created_by=request.user).count()
+        context['exams_count'] = Exam.objects.filter(created_by=request.user).count()
+        context['questions_count'] = Question.objects.filter(created_by=request.user).count()
+        context['templates_count'] = TestTemplate.objects.filter(created_by=request.user).count()
+    elif request.user.role == 'student':
+        # For students, show their exam attempts and tokens used
+        context['attempts_count'] = ExamAttempt.objects.filter(student=request.user).count()
+        context['tokens_used_count'] = ExamToken.objects.filter(student=request.user, is_used=True).count()
+        context['available_tokens_count'] = ExamToken.objects.filter(student=request.user, is_used=False).count()
+
+    # Choose the appropriate template based on user role
+    if request.user.role == 'student':
+        template_name = 'accounts/profile_student.html'
+    elif request.user.role == 'admin':
+        template_name = 'accounts/profile_admin.html'
+    else:
+        template_name = 'accounts/profile_instructor.html'
+
+    return render(request, template_name, context)
+
+@login_required
+def settings(request):
+    return render(request, 'accounts/settings.html')

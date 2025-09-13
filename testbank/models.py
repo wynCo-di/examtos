@@ -43,8 +43,23 @@ class Question(models.Model):
     
     def __str__(self):
         return f"{self.text[:50]}..." if len(self.text) > 50 else self.text
-    
+
     class Meta:
         ordering = ['-created_at']
+
+class QuestionChoice(models.Model):
+    """Model for multiple choice question options"""
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='choices')
+    choice_letter = models.CharField(max_length=1, help_text="A, B, C, D, etc.")
+    choice_text = models.TextField(help_text="The text for this choice option")
+    is_correct = models.BooleanField(default=False, help_text="Mark this as the correct answer")
+    order = models.IntegerField(default=0, help_text="Order of this choice in the list")
+
+    def __str__(self):
+        return f"{self.choice_letter}. {self.choice_text[:30]}..."
+
+    class Meta:
+        ordering = ['order', 'choice_letter']
+        unique_together = ('question', 'choice_letter')
 
 # Create your models here.

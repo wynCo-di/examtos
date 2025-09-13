@@ -752,3 +752,25 @@ a:focus {
         display: none !important;
     }
 }
+
+/* Analytics Dashboard Styles */
+.analytics-chart-container {
+    background: white;
+    border-radius: var(--radius-lg);
+    padding: var(--space-6);
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--gray-200);
+    margin-bottom: var(--space-6);
+}
+
+.analytics-chart-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--gray-900);
+    margin-bottom: var(--space-4);
+}
+
+.analytics-chart {
+    width: 100%;
+    height: 300px;
+}

@@ -19,6 +19,19 @@ class Exam(models.Model):
     class Meta:
         ordering = ['-created_at']
 
+class ExamQuestion(models.Model):
+    """Model to represent questions assigned to a specific exam"""
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='exam_questions')
+    question = models.ForeignKey(Question, on_delete=models.CASCADE)
+    order = models.IntegerField(default=0)  # Order of question in exam
+    
+    def __str__(self):
+        return f"{self.exam.title} - Question {self.order}"
+    
+    class Meta:
+        ordering = ['order']
+        unique_together = ('exam', 'question')
+
 class ExamToken(models.Model):
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='tokens')
     student = models.ForeignKey(User, on_delete=models.CASCADE, related_name='exam_tokens')

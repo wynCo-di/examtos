@@ -2,14 +2,18 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
+from django.core.paginator import Paginator
 from .models import TestTemplate, SpecificationCell
 from testbank.models import Topic, BloomLevel
 from .forms import TestTemplateForm, SpecificationCellForm
 
 @login_required
 def template_list(request):
-    templates = TestTemplate.objects.filter(created_by=request.user)
-    return render(request, 'testspecs/template_list.html', {'templates': templates})
+    templates = TestTemplate.objects.filter(created_by=request.user).order_by('-created_at')
+    paginator = Paginator(templates, 6)  # Show 6 templates per page
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+    return render(request, 'testspecs/template_list.html', {'page_obj': page_obj})
 
 @login_required
 def create_template(request):

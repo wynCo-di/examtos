@@ -1,10 +1,11 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
-from django.db.models import Avg
+from django.db.models import Avg, Count, Sum, Q
+from django.core.paginator import Paginator
 import json
 from .models import Exam, ExamToken, ExamAttempt, AttemptItem
 from testspecs.models import TestTemplate, SpecificationCell
@@ -13,25 +14,20 @@ from testbank.models import Question, Topic, BloomLevel
 
 @login_required
 def generate_exam_page(request):
-    """Render the exam generation page"""
-    templates = TestTemplate.objects.filter(created_by=request.user)
-    recent_exams = Exam.objects.filter(created_by=request.user)[:5]  # Last 5 exams
-    return render(request, 'exams/generate_exam.html', {
-        'templates': templates,
-        'recent_exams': recent_exams
-    })
-
-@login_required
-def generate_exam(request):
+    """Handle both GET and POST requests for exam generation"""
     if request.method == 'POST':
         try:
             template_id = request.POST.get('template_id')
             title = request.POST.get('title')
             description = request.POST.get('description', '')
-            
+
+            if not template_id or not title:
+                messages.error(request, 'Please select a template and enter a title.')
+                return redirect('exams:generate_exam')
+
             # Get the template
             template = get_object_or_404(TestTemplate, id=template_id, created_by=request.user)
-            
+
             # Create the exam
             exam = Exam.objects.create(
                 title=title,
@@ -39,21 +35,54 @@ def generate_exam(request):
                 template=template,
                 created_by=request.user
             )
-            
-            messages.success(request, f'Exam "{exam.title}" generated successfully!')
+
+            # Generate questions for the exam based on template specification
+            spec_cells = template.specification_cells.all()
+            question_order = 1
+            total_questions_added = 0
+
+            for cell in spec_cells:
+                # Get required number of questions for this cell
+                questions = Question.objects.filter(
+                    topic=cell.topic,
+                    bloom_level=cell.bloom_level,
+                    created_by=request.user
+                )[:cell.question_count]
+
+                # Add questions to exam
+                for question in questions:
+                    from .models import ExamQuestion
+                    ExamQuestion.objects.create(
+                        exam=exam,
+                        question=question,
+                        order=question_order
+                    )
+                    question_order += 1
+                    total_questions_added += 1
+
+            if total_questions_added == 0:
+                messages.warning(request, f'Exam "{exam.title}" was created but no questions were added. Please ensure you have questions matching the template specification.')
+            else:
+                messages.success(request, f'Exam "{exam.title}" generated successfully with {total_questions_added} questions!')
+
             return redirect('exams:generate_exam')
-            
+
         except Exception as e:
             messages.error(request, f'Error generating exam: {str(e)}')
             return redirect('exams:generate_exam')
-    
+
     # For GET requests, show the form
     templates = TestTemplate.objects.filter(created_by=request.user)
-    recent_exams = Exam.objects.filter(created_by=request.user)[:5]  # Last 5 exams
+    recent_exams = Exam.objects.filter(created_by=request.user).order_by('-created_at')[:5]  # Last 5 exams
     return render(request, 'exams/generate_exam.html', {
         'templates': templates,
         'recent_exams': recent_exams
     })
+
+@login_required
+def generate_exam(request):
+    """Legacy view - redirect to generate_exam_page"""
+    return redirect('exams:generate_exam')
 
 @login_required
 def validate_template_for_generation(request):
@@ -75,7 +104,7 @@ def validate_template_for_generation(request):
             is_valid = True
             
             for cell in spec_cells:
-                # Count available questions for this cell
+                # Count available questions for this cell (belonging to the user)
                 question_count = cell.topic.questions.filter(
                     bloom_level=cell.bloom_level,
                     created_by=request.user
@@ -130,7 +159,7 @@ def generate_tokens(request):
             # Generate tokens for each student
             tokens = []
             import uuid
-            from datetime import datetime, timedelta
+            from datetime import timedelta
             
             for student_data in students_data:
                 student_id = student_data.get('id')
@@ -138,26 +167,46 @@ def generate_tokens(request):
                     student = User.objects.get(id=student_id)
                 except User.DoesNotExist:
                     continue  # Skip if student not found
-                
-                # Generate unique token
-                token_str = str(uuid.uuid4())
-                
-                # Calculate expiration time
-                expires_at = datetime.now() + timedelta(hours=expires_in_hours)
-                
-                # Create token
-                token = ExamToken.objects.create(
+
+                # Check if token already exists for this exam-student combination
+                existing_token = ExamToken.objects.filter(
                     exam=exam,
-                    student=student,
-                    token=token_str,
-                    expires_at=expires_at
-                )
-                
-                tokens.append({
-                    'token': token.token,
-                    'student_id': student.id,
-                    'expires_at': token.expires_at.isoformat()
-                })
+                    student=student
+                ).first()
+
+                if existing_token:
+                    # Update existing token with new expiration time
+                    existing_token.expires_at = timezone.now() + timedelta(hours=expires_in_hours)
+                    existing_token.is_used = False  # Reset used status
+                    existing_token.save()
+
+                    tokens.append({
+                        'token': existing_token.token,
+                        'student_id': student.id,
+                        'expires_at': existing_token.expires_at.isoformat(),
+                        'status': 'updated'
+                    })
+                else:
+                    # Generate unique token
+                    token_str = str(uuid.uuid4())
+
+                    # Calculate expiration time
+                    expires_at = timezone.now() + timedelta(hours=expires_in_hours)
+
+                    # Create new token
+                    token = ExamToken.objects.create(
+                        exam=exam,
+                        student=student,
+                        token=token_str,
+                        expires_at=expires_at
+                    )
+
+                    tokens.append({
+                        'token': token.token,
+                        'student_id': student.id,
+                        'expires_at': token.expires_at.isoformat(),
+                        'status': 'created'
+                    })
             
             return JsonResponse({
                 'exam_id': exam_id,
@@ -194,8 +243,11 @@ def validate_template_api(request):
             is_valid = True
             
             for cell in spec_cells:
-                # Count available questions for this cell
-                question_count = cell.topic.questions.filter(bloom_level=cell.bloom_level).count()
+                # Count available questions for this cell (belonging to the template creator)
+                question_count = cell.topic.questions.filter(
+                    bloom_level=cell.bloom_level,
+                    created_by=template.created_by
+                ).count()
                 
                 if question_count < cell.question_count:
                     is_valid = False
@@ -230,18 +282,26 @@ def validate_template_api(request):
 
 @login_required
 def generate_tokens_page(request):
-    """Render the token generation page"""
-    exams = Exam.objects.filter(created_by=request.user)
-    students = User.objects.filter(role='student')
-    
+    """Render the token generation page with enhanced student data"""
+    exams = Exam.objects.filter(created_by=request.user).order_by('-created_at')
+
+    # Get students with additional information and ordering
+    students = User.objects.filter(role='student').select_related().order_by('last_name', 'first_name', 'username')
+
     # Pre-select exam if specified in URL
     selected_exam_id = request.GET.get('exam_id')
-    
-    return render(request, 'exams/generate_tokens.html', {
+
+    # Get student statistics for better UX
+    total_students = students.count()
+
+    context = {
         'exams': exams,
         'students': students,
-        'selected_exam_id': selected_exam_id
-    })
+        'selected_exam_id': selected_exam_id,
+        'total_students': total_students,
+    }
+
+    return render(request, 'exams/generate_tokens.html', context)
 
 @login_required
 def generate_exam_tokens(request):
@@ -251,7 +311,16 @@ def generate_exam_tokens(request):
             exam_id = request.POST.get('exam_id')
             student_ids = request.POST.getlist('student_ids')
             expires_in_hours = int(request.POST.get('expires_in_hours', 24))
-            
+
+            # Validate input
+            if not exam_id:
+                messages.error(request, 'Please select an exam.')
+                return redirect('exams:generate_tokens_page')
+
+            if not student_ids:
+                messages.error(request, 'Please select at least one student.')
+                return redirect('exams:generate_tokens_page')
+
             # Get the exam
             exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
             
@@ -265,28 +334,60 @@ def generate_exam_tokens(request):
                     student = User.objects.get(id=student_id, role='student')
                 except User.DoesNotExist:
                     continue  # Skip if student not found
-                
-                # Generate unique token
-                token_str = str(uuid.uuid4())
-                
-                # Calculate expiration time
-                expires_at = timezone.now() + timedelta(hours=expires_in_hours)
-                
-                # Create token
-                token = ExamToken.objects.create(
+
+                # Check if token already exists for this exam-student combination
+                existing_token = ExamToken.objects.filter(
                     exam=exam,
-                    student=student,
-                    token=token_str,
-                    expires_at=expires_at
-                )
-                
-                tokens.append({
-                    'token': token.token,
-                    'student_name': student.get_full_name() or student.username,
-                    'expires_at': token.expires_at
-                })
+                    student=student
+                ).first()
+
+                if existing_token:
+                    # Update existing token with new expiration time
+                    existing_token.expires_at = timezone.now() + timedelta(hours=expires_in_hours)
+                    existing_token.is_used = False  # Reset used status
+                    existing_token.save()
+
+                    tokens.append({
+                        'token': existing_token.token,
+                        'student_name': student.get_full_name() or student.username,
+                        'expires_at': existing_token.expires_at,
+                        'status': 'updated'
+                    })
+                else:
+                    # Generate unique token
+                    token_str = str(uuid.uuid4())
+
+                    # Calculate expiration time
+                    expires_at = timezone.now() + timedelta(hours=expires_in_hours)
+
+                    # Create new token
+                    token = ExamToken.objects.create(
+                        exam=exam,
+                        student=student,
+                        token=token_str,
+                        expires_at=expires_at
+                    )
+
+                    tokens.append({
+                        'token': token.token,
+                        'student_name': student.get_full_name() or student.username,
+                        'expires_at': token.expires_at,
+                        'status': 'created'
+                    })
             
-            messages.success(request, f'Successfully generated {len(tokens)} tokens for {exam.title}')
+            # Count created vs updated tokens
+            created_count = sum(1 for t in tokens if t.get('status') == 'created')
+            updated_count = sum(1 for t in tokens if t.get('status') == 'updated')
+
+            if created_count > 0 and updated_count > 0:
+                messages.success(request, f'Successfully processed {len(tokens)} tokens for {exam.title}: {created_count} created, {updated_count} updated')
+            elif created_count > 0:
+                messages.success(request, f'Successfully created {created_count} new tokens for {exam.title}')
+            elif updated_count > 0:
+                messages.success(request, f'Successfully updated {updated_count} existing tokens for {exam.title}')
+            else:
+                messages.info(request, f'No tokens were processed for {exam.title}')
+
             # Redirect to the token list page instead of rendering a separate template
             return redirect('exams:list_exam_tokens')
             
@@ -371,22 +472,9 @@ def take_exam(request, attempt_id):
         messages.error(request, 'This exam has already been submitted.')
         return render(request, 'exams/exam_submitted.html')
     
-    # Get questions for this exam based on the template
-    template = attempt.exam.template
-    spec_cells = template.specification_cells.all()
-    
-    # Collect questions based on specification
-    questions = []
-    for cell in spec_cells:
-        # Get required number of questions for this cell
-        cell_questions = list(Question.objects.filter(
-            topic=cell.topic,
-            bloom_level=cell.bloom_level,
-            created_by=template.created_by
-        )[:cell.question_count])
-        
-        # Add to questions list
-        questions.extend(cell_questions)
+    # Get questions for this exam from the exam_questions relationship
+    exam_questions = attempt.exam.exam_questions.select_related('question').order_by('order')
+    questions = [eq.question for eq in exam_questions]
     
     # If no questions found
     if not questions:
@@ -514,18 +602,191 @@ def student_exams(request):
     })
 
 @login_required
+def student_performance(request):
+    """Display student performance analytics and statistics"""
+    if request.user.role != 'student':
+        messages.error(request, 'Access denied. This page is for students only.')
+        return redirect('home')
+
+    # Get all attempts for this student
+    attempts = ExamAttempt.objects.filter(
+        student=request.user,
+        is_submitted=True
+    ).select_related('exam').order_by('-completed_at')
+
+    # Calculate performance statistics
+    total_attempts = attempts.count()
+    graded_attempts = attempts.filter(is_graded=True)
+    graded_count = graded_attempts.count()
+
+    # Calculate average score
+    if graded_count > 0:
+        scores = [attempt.score for attempt in graded_attempts if attempt.score is not None]
+        average_score = sum(scores) / len(scores) if scores else 0
+        highest_score = max(scores) if scores else 0
+        lowest_score = min(scores) if scores else 0
+    else:
+        average_score = 0
+        highest_score = 0
+        lowest_score = 0
+
+    # Get recent performance (last 5 attempts)
+    recent_attempts = attempts[:5]
+
+    # Performance by subject/topic (if available)
+    from collections import defaultdict
+    topic_performance = defaultdict(list)
+
+    for attempt in graded_attempts:
+        if attempt.score is not None:
+            # Get topics from exam questions
+            exam_questions = attempt.exam.exam_questions.select_related('question__topic').all()
+            topics = set(eq.question.topic.name for eq in exam_questions if eq.question.topic)
+            for topic in topics:
+                topic_performance[topic].append(attempt.score)
+
+    # Calculate average by topic
+    topic_averages = {}
+    for topic, scores in topic_performance.items():
+        topic_averages[topic] = sum(scores) / len(scores) if scores else 0
+
+    context = {
+        'total_attempts': total_attempts,
+        'graded_count': graded_count,
+        'pending_count': total_attempts - graded_count,
+        'average_score': round(average_score, 1),
+        'highest_score': highest_score,
+        'lowest_score': lowest_score,
+        'recent_attempts': recent_attempts,
+        'topic_averages': dict(sorted(topic_averages.items(), key=lambda x: x[1], reverse=True)),
+        'attempts': attempts[:10]  # Show last 10 attempts
+    }
+
+    return render(request, 'exams/student_performance.html', context)
+
+@login_required
+def student_history(request):
+    """Display complete exam history for the student"""
+    if request.user.role != 'student':
+        messages.error(request, 'Access denied. This page is for students only.')
+        return redirect('home')
+
+    # Get all attempts for this student with pagination
+    attempts = ExamAttempt.objects.filter(
+        student=request.user,
+        is_submitted=True
+    ).select_related('exam').order_by('-completed_at')
+
+    # Get all tokens (used and unused)
+    tokens = ExamToken.objects.filter(
+        student=request.user
+    ).select_related('exam').order_by('-created_at')
+
+    # Separate used and unused tokens
+    used_tokens = tokens.filter(is_used=True)
+    unused_tokens = tokens.filter(is_used=False)
+
+    # Get monthly statistics
+    from django.db.models import Count
+    from django.db.models.functions import TruncMonth
+
+    monthly_stats = attempts.annotate(
+        month=TruncMonth('completed_at')
+    ).values('month').annotate(
+        count=Count('id')
+    ).order_by('-month')[:12]  # Last 12 months
+
+    context = {
+        'attempts': attempts,
+        'used_tokens': used_tokens,
+        'unused_tokens': unused_tokens,
+        'monthly_stats': monthly_stats,
+        'total_attempts': attempts.count(),
+        'total_tokens': tokens.count(),
+    }
+
+    return render(request, 'exams/student_history.html', context)
+
+@login_required
 def list_exam_tokens(request):
-    """Display list of exam tokens generated by the instructor"""
+    """Display list of exam tokens generated by the instructor, grouped by exam"""
+    from django.utils import timezone
+    from collections import defaultdict
+
     # Get tokens generated by the instructor for their exams
     tokens = ExamToken.objects.filter(
         exam__created_by=request.user
-    ).select_related('exam', 'student').order_by('-created_at')
-    
-    from django.utils import timezone
+    ).select_related('exam', 'student').order_by('exam__title', '-created_at')
+
+    # Group tokens by exam
+    grouped_tokens = defaultdict(list)
+    for token in tokens:
+        grouped_tokens[token.exam].append(token)
+
+    # Convert to list of tuples for template
+    exam_tokens = [(exam, tokens_list) for exam, tokens_list in grouped_tokens.items()]
+
     return render(request, 'exams/token_list.html', {
-        'tokens': tokens,
+        'exam_tokens': exam_tokens,
         'now': timezone.now()
     })
+
+@login_required
+def delete_exam_token(request, token_id):
+    """Delete a specific exam token"""
+    if request.method == 'POST':
+        try:
+            # Get the token and verify it belongs to the current user's exam
+            token = get_object_or_404(ExamToken, id=token_id, exam__created_by=request.user)
+
+            # Check if token has been used
+            if token.is_used:
+                messages.error(request, f'Cannot delete token for {token.student.get_full_name() or token.student.username} - token has already been used.')
+            else:
+                student_name = token.student.get_full_name() or token.student.username
+                exam_title = token.exam.title
+                token.delete()
+                messages.success(request, f'Successfully deleted token for {student_name} in {exam_title}.')
+
+        except Exception as e:
+            messages.error(request, f'Error deleting token: {str(e)}')
+
+    return redirect('exams:list_exam_tokens')
+
+@login_required
+def check_existing_tokens(request, exam_id):
+    """API endpoint to check existing tokens for an exam"""
+    if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+        return JsonResponse({'error': 'Invalid request'}, status=400)
+
+    try:
+        # Verify the exam belongs to the current user
+        exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+
+        # Get existing tokens for this exam
+        existing_tokens = ExamToken.objects.filter(exam=exam).select_related('student')
+
+        tokens_data = []
+        for token in existing_tokens:
+            tokens_data.append({
+                'student_id': token.student.id,
+                'student_name': token.student.get_full_name() or token.student.username,
+                'token': token.token,
+                'created_at': token.created_at.isoformat(),
+                'expires_at': token.expires_at.isoformat(),
+                'is_used': token.is_used,
+                'is_expired': token.expires_at < timezone.now()
+            })
+
+        return JsonResponse({
+            'exam_id': exam_id,
+            'exam_title': exam.title,
+            'existing_tokens': tokens_data,
+            'count': len(tokens_data)
+        })
+
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
 
 @login_required
 def exam_submissions_list(request):
@@ -535,8 +796,12 @@ def exam_submissions_list(request):
         exam__created_by=request.user
     ).select_related('exam', 'student').order_by('-completed_at')
     
+    paginator = Paginator(submissions, 10)  # Show 10 submissions per page
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+    
     return render(request, 'exams/submissions_list.html', {
-        'submissions': submissions
+        'page_obj': page_obj
     })
 
 @login_required
@@ -550,9 +815,13 @@ def all_exam_submissions(request, exam_id):
         exam=exam
     ).select_related('student').order_by('-completed_at')
     
+    paginator = Paginator(attempts, 10)  # Show 10 attempts per page
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+    
     return render(request, 'exams/all_exam_submissions.html', {
         'exam': exam,
-        'attempts': attempts
+        'page_obj': page_obj
     })
 
 @login_required
@@ -615,3 +884,270 @@ def view_submission(request, attempt_id):
         'attempt': attempt,
         'attempt_items': attempt_items
     })
+
+@login_required
+def analytics_dashboard(request):
+    """Display analytics dashboard for instructors"""
+    # Get instructor's exams
+    instructor_exams = Exam.objects.filter(created_by=request.user)
+    
+    # Overall statistics
+    total_exams = instructor_exams.count()
+    total_tokens = ExamToken.objects.filter(exam__created_by=request.user).count()
+    total_submissions = ExamAttempt.objects.filter(exam__created_by=request.user).count()
+    
+    # Average scores
+    avg_score = ExamAttempt.objects.filter(
+        exam__created_by=request.user, 
+        is_submitted=True, 
+        score__isnull=False
+    ).aggregate(Avg('score'))['score__avg']
+    
+    # Recent submissions
+    recent_submissions = ExamAttempt.objects.filter(
+        exam__created_by=request.user
+    ).select_related('exam', 'student').order_by('-completed_at')[:5]
+    
+    # Exam performance data
+    exam_performance = []
+    for exam in instructor_exams:
+        attempts = exam.attempts.filter(is_submitted=True, score__isnull=False)
+        if attempts.exists():
+            avg_exam_score = attempts.aggregate(Avg('score'))['score__avg']
+            exam_performance.append({
+                'exam': exam,
+                'avg_score': round(avg_exam_score, 2) if avg_exam_score else 0,
+                'submission_count': attempts.count()
+            })
+    
+    # Student performance
+    student_performance = ExamAttempt.objects.filter(
+        exam__created_by=request.user,
+        is_submitted=True,
+        score__isnull=False
+    ).values('student__username', 'student__first_name', 'student__last_name').annotate(
+        avg_score=Avg('score'),
+        exam_count=Count('exam')
+    ).order_by('-avg_score')[:10]
+    
+    context = {
+        'total_exams': total_exams,
+        'total_tokens': total_tokens,
+        'total_submissions': total_submissions,
+        'avg_score': round(avg_score, 2) if avg_score else 0,
+        'recent_submissions': recent_submissions,
+        'exam_performance': exam_performance,
+        'student_performance': student_performance,
+    }
+    
+    return render(request, 'exams/analytics_dashboard.html', context)
+
+@login_required
+def generate_report(request):
+    """Generate a report based on selected parameters"""
+    if request.method == 'POST':
+        report_type = request.POST.get('report_type')
+        exam_id = request.POST.get('exam_id')
+        format_type = request.POST.get('format_type', 'pdf')
+        
+        # Redirect to download endpoint
+        return redirect('exams:download_report', report_type=report_type)
+    
+    # GET request - show report generation form
+    instructor_exams = Exam.objects.filter(created_by=request.user)
+    return render(request, 'exams/generate_report.html', {
+        'exams': instructor_exams
+    })
+
+@login_required
+def download_report(request, report_type):
+    """Generate and download a PDF report"""
+    # Import ReportLab components
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.lib.pagesizes import letter, A4
+    from reportlab.lib import colors
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from io import BytesIO
+    import matplotlib
+    matplotlib.use('Agg')  # Use non-interactive backend
+    import matplotlib.pyplot as plt
+    import numpy as np
+    
+    # Create a BytesIO buffer to receive PDF data
+    buffer = BytesIO()
+    
+    # Create the PDF object
+    doc = SimpleDocTemplate(buffer, pagesize=letter)
+    styles = getSampleStyleSheet()
+    story = []
+    
+    # Title
+    title_style = ParagraphStyle(
+        'CustomTitle',
+        parent=styles['Heading1'],
+        fontSize=24,
+        spaceAfter=30,
+        alignment=TA_CENTER,
+        textColor=colors.blue
+    )
+    
+    title = Paragraph("EXAMTOS Analytics Report", title_style)
+    story.append(title)
+    story.append(Spacer(1, 12))
+    
+    # Report generation time
+    time_style = ParagraphStyle(
+        'ReportTime',
+        parent=styles['Normal'],
+        fontSize=12,
+        spaceAfter=30,
+        alignment=TA_CENTER,
+        textColor=colors.gray
+    )
+    
+    report_time = Paragraph(f"Generated on: {timezone.now().strftime('%B %d, %Y at %I:%M %p')}", time_style)
+    story.append(report_time)
+    story.append(Spacer(1, 24))
+    
+    # Instructor information
+    instructor_info = Paragraph(f"Instructor: {request.user.get_full_name() or request.user.username}", styles['Normal'])
+    story.append(instructor_info)
+    story.append(Spacer(1, 24))
+    
+    # Get data based on report type
+    if report_type == 'overview':
+        # Overall statistics
+        instructor_exams = Exam.objects.filter(created_by=request.user)
+        total_exams = instructor_exams.count()
+        total_tokens = ExamToken.objects.filter(exam__created_by=request.user).count()
+        total_submissions = ExamAttempt.objects.filter(exam__created_by=request.user).count()
+        
+        avg_score = ExamAttempt.objects.filter(
+            exam__created_by=request.user, 
+            is_submitted=True, 
+            score__isnull=False
+        ).aggregate(Avg('score'))['score__avg']
+        
+        # Statistics table
+        stats_data = [
+            ['Metric', 'Value'],
+            ['Total Exams', str(total_exams)],
+            ['Total Tokens Generated', str(total_tokens)],
+            ['Total Submissions', str(total_submissions)],
+            ['Average Score', f"{round(avg_score, 2) if avg_score else 0}%"]
+        ]
+        
+        stats_table = Table(stats_data)
+        stats_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 14),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+        ]))
+        
+        story.append(Paragraph("Overview Statistics", styles['Heading2']))
+        story.append(Spacer(1, 12))
+        story.append(stats_table)
+        story.append(Spacer(1, 24))
+        
+        # Exam performance chart
+        exam_performance = []
+        exam_names = []
+        avg_scores = []
+        
+        for exam in instructor_exams:
+            attempts = exam.attempts.filter(is_submitted=True, score__isnull=False)
+            if attempts.exists():
+                avg_exam_score = attempts.aggregate(Avg('score'))['score__avg']
+                exam_performance.append({
+                    'name': exam.title,
+                    'avg_score': round(avg_exam_score, 2) if avg_exam_score else 0
+                })
+                exam_names.append(exam.title[:20] + '...' if len(exam.title) > 20 else exam.title)
+                avg_scores.append(round(avg_exam_score, 2) if avg_exam_score else 0)
+        
+        if exam_performance:
+            # Create bar chart
+            fig, ax = plt.subplots(figsize=(8, 4))
+            y_pos = np.arange(len(exam_names))
+            bars = ax.barh(y_pos, avg_scores, color='skyblue')
+            ax.set_yticks(y_pos)
+            ax.set_yticklabels(exam_names)
+            ax.set_xlabel('Average Score (%)')
+            ax.set_title('Average Scores by Exam')
+            
+            # Add value labels on bars
+            for i, (bar, score) in enumerate(zip(bars, avg_scores)):
+                ax.text(bar.get_width() + 0.5, bar.get_y() + bar.get_height()/2, 
+                       f'{score}%', ha='left', va='center')
+            
+            plt.tight_layout()
+            
+            # Save chart to buffer
+            chart_buffer = BytesIO()
+            plt.savefig(chart_buffer, format='png', dpi=300, bbox_inches='tight')
+            chart_buffer.seek(0)
+            
+            # Add chart to PDF
+            story.append(Paragraph("Exam Performance", styles['Heading2']))
+            story.append(Spacer(1, 12))
+            story.append(Image(chart_buffer, width=6*inch, height=3*inch))
+            story.append(Spacer(1, 24))
+            
+            plt.close()
+        
+        # Student performance table
+        student_performance = ExamAttempt.objects.filter(
+            exam__created_by=request.user,
+            is_submitted=True,
+            score__isnull=False
+        ).values('student__username', 'student__first_name', 'student__last_name').annotate(
+            avg_score=Avg('score'),
+            exam_count=Count('exam')
+        ).order_by('-avg_score')[:10]
+        
+        if student_performance:
+            student_data = [['Student', 'Average Score', 'Exams Taken']]
+            for student in student_performance:
+                name = f"{student['student__first_name']} {student['student__last_name']}".strip() or student['student__username']
+                student_data.append([
+                    name,
+                    f"{round(student['avg_score'], 2)}%",
+                    str(student['exam_count'])
+                ])
+            
+            student_table = Table(student_data)
+            student_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, 0), 12),
+                ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+                ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+                ('GRID', (0, 0), (-1, -1), 1, colors.black)
+            ]))
+            
+            story.append(Paragraph("Top Performing Students", styles['Heading2']))
+            story.append(Spacer(1, 12))
+            story.append(student_table)
+    
+    # Build PDF
+    doc.build(story)
+    
+    # Get the value of the BytesIO buffer and write it to the response
+    pdf = buffer.getvalue()
+    buffer.close()
+    
+    # Create response
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="examtos_report_{report_type}_{timezone.now().strftime("%Y%m%d_%H%M%S")}.pdf"'
+    
+    return response
