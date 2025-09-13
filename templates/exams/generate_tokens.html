@@ -33,7 +33,7 @@
         </div>
     </div>
     
-    <form method="post">
+    <form method="post" action="{% url 'exams:generate_exam_tokens' %}">
         {% csrf_token %}
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div>

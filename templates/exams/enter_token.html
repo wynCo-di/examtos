@@ -137,15 +137,10 @@
 document.addEventListener('DOMContentLoaded', function() {
     const tokenInput = document.getElementById('token');
 
-    // Auto-format token input (convert to uppercase and add dashes)
+    // Clean token input (remove extra spaces and normalize)
     tokenInput.addEventListener('input', function(e) {
-        let value = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-
-        // Add dashes every 6 characters for better readability
-        if (value.length > 6) {
-            value = value.match(/.{1,6}/g).join('-');
-        }
-
+        // Only trim whitespace and keep the original token format
+        let value = e.target.value.trim();
         e.target.value = value;
     });
 
