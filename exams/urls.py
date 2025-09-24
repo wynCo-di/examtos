@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from .person_detection import detect_person_api
 
 app_name = 'exams'
 
@@ -8,6 +9,7 @@ urlpatterns = [
     path('generate/', views.generate_exam_page, name='generate_exam'),
     path('generate/process/', views.generate_exam, name='generate_exam_process'),
     path('generate/validate/', views.validate_template_for_generation, name='validate_template_for_generation'),
+    path('delete/<int:exam_id>/', views.delete_exam, name='delete_exam'),
     path('tokens/', views.generate_tokens_page, name='generate_tokens_page'),
     path('tokens/generate/', views.generate_exam_tokens, name='generate_exam_tokens'),
     path('tokens/list/', views.list_exam_tokens, name='list_exam_tokens'),
@@ -31,4 +33,6 @@ urlpatterns = [
     path('analytics/', views.analytics_dashboard, name='analytics_dashboard'),
     path('reports/generate/', views.generate_report, name='generate_report'),
     path('reports/download/<str:report_type>/', views.download_report, name='download_report'),
+    # Person Detection API
+    path('api/detect-person/', detect_person_api, name='detect_person_api'),
 ]

@@ -501,11 +501,62 @@ function showAlert(message, type) {
 }
 
 function confirmDeleteExam(examId, examTitle) {
-    if (confirm(`Are you sure you want to delete the exam "${examTitle}"? This action cannot be undone.`)) {
-        // Here you would implement the delete functionality
-        // For now, just show an alert
-        showAlert('Delete functionality not implemented yet', 'error');
+    // First attempt to delete normally
+    if (confirm(`Are you sure you want to delete the exam "${examTitle}"? This action cannot be undone and will also delete all related tokens and exam questions.`)) {
+        submitDeleteForm(examId, false);
     }
+}
+
+function confirmForceDeleteExam(examId, examTitle) {
+    // Force delete with additional confirmation
+    const message = `WARNING: This will permanently delete the exam "${examTitle}" and ALL student attempts/submissions!
+
+This action cannot be undone and will result in loss of student data.
+
+Are you absolutely sure you want to proceed?`;
+    if (confirm(message)) {
+        submitDeleteForm(examId, true);
+    }
+}
+
+function submitDeleteForm(examId, forceDelete = false) {
+    // Show loading state
+    const deleteButton = document.querySelector(`button[onclick*="confirmDeleteExam(${examId}"]`);
+    if (deleteButton) {
+        deleteButton.disabled = true;
+        deleteButton.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 mr-1 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            ${forceDelete ? 'Force Deleting...' : 'Deleting...'}
+        `;
+    }
+    
+    // Create form and submit
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `{% url 'exams:delete_exam' 0 %}`.replace('0', examId);
+    
+    // Add CSRF token
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    const csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrfmiddlewaretoken';
+    csrfInput.value = csrfToken;
+    form.appendChild(csrfInput);
+    
+    // Add force delete parameter if needed
+    if (forceDelete) {
+        const forceDeleteInput = document.createElement('input');
+        forceDeleteInput.type = 'hidden';
+        forceDeleteInput.name = 'force_delete';
+        forceDeleteInput.value = 'true';
+        form.appendChild(forceDeleteInput);
+    }
+    
+    // Add to document and submit
+    document.body.appendChild(form);
+    form.submit();
 }
 </script>
 {% endblock %}

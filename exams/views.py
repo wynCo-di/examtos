@@ -4,10 +4,12 @@ from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
+from django.utils.safestring import mark_safe
 from django.db.models import Avg, Count, Sum, Q
 from django.core.paginator import Paginator
+from django.shortcuts import render, redirect, get_object_or_404
 import json
-from .models import Exam, ExamToken, ExamAttempt, AttemptItem
+from .models import Exam, ExamToken, ExamAttempt, AttemptItem, ProctoringViolation
 from testspecs.models import TestTemplate, SpecificationCell
 from accounts.models import User
 from testbank.models import Question, Topic, BloomLevel
@@ -82,6 +84,72 @@ def generate_exam_page(request):
 @login_required
 def generate_exam(request):
     """Legacy view - redirect to generate_exam_page"""
+    return redirect('exams:generate_exam')
+
+@login_required
+def delete_exam(request, exam_id):
+    """Delete an exam and all related data"""
+    if request.method == 'POST':
+        try:
+            # Get the exam and verify it belongs to the current user
+            exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+            
+            # Check if there are any attempts for this exam
+            attempts_count = exam.attempts.count()
+            
+            # Check if force delete is requested
+            force_delete = request.POST.get('force_delete', 'false').lower() == 'true'
+            
+            if attempts_count > 0 and not force_delete:
+                # Show detailed error with option to force delete
+                attempts = exam.attempts.select_related('student').all()
+                student_names = [attempt.student.get_full_name() or attempt.student.username for attempt in attempts]
+                
+                error_message = f'Cannot delete "{exam.title}" - it has {attempts_count} student attempt(s) from: {", ".join(student_names)}. '
+                error_message += f'<a href="/exams/submissions/{exam.id}/all/" class="text-blue-600 hover:text-blue-800 underline">View the attempts first</a> '
+                error_message += f'or <button onclick="confirmForceDeleteExam({exam.id}, \'{exam.title}\')" class="text-red-600 hover:text-red-800 underline bg-transparent border-none cursor-pointer font-medium">force delete this exam and all attempts</button>.'
+                
+                messages.error(request, mark_safe(error_message))
+                return redirect('exams:generate_exam')
+            
+            # Store exam title for success message
+            exam_title = exam.title
+            
+            # If force delete, remove attempts first
+            if force_delete and attempts_count > 0:
+                attempts_deleted = attempts_count
+                exam.attempts.all().delete()
+            else:
+                attempts_deleted = 0
+            
+            # Delete related data first
+            # Delete exam tokens
+            tokens_deleted = exam.tokens.count()
+            exam.tokens.all().delete()
+            
+            # Delete exam questions (relationship entries)
+            exam_questions_deleted = exam.exam_questions.count()
+            exam.exam_questions.all().delete()
+            
+            # Finally delete the exam itself
+            exam.delete()
+            
+            # Prepare success message
+            delete_summary = [f'Exam "{exam_title}" deleted successfully']
+            if attempts_deleted > 0:
+                delete_summary.append(f'{attempts_deleted} student attempt(s) deleted')
+            if tokens_deleted > 0:
+                delete_summary.append(f'{tokens_deleted} token(s) deleted')
+            if exam_questions_deleted > 0:
+                delete_summary.append(f'{exam_questions_deleted} exam question(s) deleted')
+                
+            messages.success(request, '. '.join(delete_summary) + '.')
+            
+        except Exception as e:
+            error_message = f'Error deleting exam: {str(e)}'
+            messages.error(request, error_message)
+    
+    # Always redirect back to exam generation page
     return redirect('exams:generate_exam')
 
 @login_required
@@ -428,8 +496,22 @@ def access_exam(request, token):
         
         # Check if token is already used
         if exam_token.is_used:
-            messages.error(request, 'This exam token has already been used.')
-            return render(request, 'exams/token_used.html')
+            # Check if this student already has an attempt for this exam
+            existing_attempt = ExamAttempt.objects.filter(
+                exam=exam_token.exam,
+                student=request.user
+            ).first()
+            
+            if existing_attempt:
+                if existing_attempt.is_submitted:
+                    messages.info(request, 'You have already completed this exam.')
+                    return redirect('exams:exam_results', attempt_id=existing_attempt.id)
+                else:
+                    messages.info(request, 'Continuing your existing exam attempt.')
+                    return redirect('exams:take_exam', attempt_id=existing_attempt.id)
+            else:
+                messages.error(request, 'This exam token has already been used.')
+                return render(request, 'exams/token_used.html')
         
         # Check if user is authorized to use this token
         if request.user != exam_token.student:
@@ -438,25 +520,53 @@ def access_exam(request, token):
         
         # If this is a GET request, show the exam confirmation page
         if request.method == 'GET':
+            # Check if student already has an attempt for this exam
+            existing_attempt = ExamAttempt.objects.filter(
+                exam=exam_token.exam,
+                student=request.user
+            ).first()
+            
             return render(request, 'exams/access_exam.html', {
                 'exam': exam_token.exam,
-                'token': exam_token
+                'token': exam_token,
+                'existing_attempt': existing_attempt
             })
         
         # If this is a POST request, start the exam
         elif request.method == 'POST':
-            # Create exam attempt
-            attempt = ExamAttempt.objects.create(
+            # Check if student already has an attempt for this exam
+            existing_attempt = ExamAttempt.objects.filter(
                 exam=exam_token.exam,
                 student=request.user
-            )
+            ).first()
             
-            # Mark token as used
-            exam_token.is_used = True
-            exam_token.save()
-            
-            # Redirect to exam interface
-            return redirect('exams:take_exam', attempt_id=attempt.id)
+            if existing_attempt:
+                # If attempt exists and is not submitted, continue with existing attempt
+                if not existing_attempt.is_submitted:
+                    # Mark token as used if not already
+                    if not exam_token.is_used:
+                        exam_token.is_used = True
+                        exam_token.save()
+                    
+                    # Redirect to existing exam attempt
+                    return redirect('exams:take_exam', attempt_id=existing_attempt.id)
+                else:
+                    # If attempt is already submitted, show error
+                    messages.error(request, 'You have already completed this exam.')
+                    return redirect('exams:exam_results', attempt_id=existing_attempt.id)
+            else:
+                # Create new exam attempt
+                attempt = ExamAttempt.objects.create(
+                    exam=exam_token.exam,
+                    student=request.user
+                )
+                
+                # Mark token as used
+                exam_token.is_used = True
+                exam_token.save()
+                
+                # Redirect to exam interface
+                return redirect('exams:take_exam', attempt_id=attempt.id)
             
     except ExamToken.DoesNotExist:
         messages.error(request, 'Invalid exam token.')
@@ -483,6 +593,56 @@ def take_exam(request, attempt_id):
     
     # Handle form submission
     if request.method == 'POST':
+        # Check for proctoring violations
+        proctoring_violation = request.POST.get('proctoring_violation')
+        proctoring_violations = request.POST.get('proctoring_violations')  # New: Multiple violations
+        force_terminated = request.POST.get('force_terminated', 'false').lower() == 'true'
+        
+        violation_instance = None
+        total_violation_deduction = 0
+        
+        # Process single violation (legacy support)
+        if proctoring_violation:
+            import json
+            try:
+                violation_data = json.loads(proctoring_violation)
+                
+                violation_instance = ProctoringViolation.objects.create(
+                    attempt=attempt,
+                    violation_type=violation_data.get('type', 'other'),
+                    reason=violation_data.get('reason', 'Unknown violation'),
+                    violation_data=violation_data,
+                    is_exam_terminated=force_terminated
+                )
+                
+                print(f"Proctoring violation recorded: {violation_data}")
+            except json.JSONDecodeError:
+                print(f"Invalid violation data: {proctoring_violation}")
+        
+        # Process multiple violations with grade deduction
+        if proctoring_violations:
+            import json
+            try:
+                violations_data = json.loads(proctoring_violations)
+                violations_list = violations_data.get('violations', [])
+                total_violation_deduction = violations_data.get('total_deduction', 0)
+                
+                # Create violation records
+                for violation in violations_list:
+                    ProctoringViolation.objects.create(
+                        attempt=attempt,
+                        violation_type=violation.get('type', 'multiple_persons'),
+                        reason=f"Multiple persons detected ({violation.get('personCount', 'unknown')} persons)",
+                        violation_data=violation,
+                        is_exam_terminated=False,
+                        grade_deduction=violation.get('deduction', 5)
+                    )
+                
+                print(f"Multiple violations recorded: {len(violations_list)} violations, {total_violation_deduction}% total deduction")
+                
+            except json.JSONDecodeError:
+                print(f"Invalid violations data: {proctoring_violations}")
+        
         # Process answers
         for question in questions:
             answer_key = f'question_{question.id}'
@@ -503,11 +663,27 @@ def take_exam(request, attempt_id):
         attempt.is_submitted = True
         attempt.completed_at = timezone.now()
         
+        # Add proctoring violation info to attempt if present
+        if violation_instance:
+            # Add violation summary to the first attempt item's instructor notes
+            first_item = attempt.items.first()
+            if first_item:
+                violation_note = f"⚠️ PROCTORING VIOLATION: {violation_instance.get_violation_type_display()}\nReason: {violation_instance.reason}\nTimestamp: {violation_instance.timestamp}\nTerminated: {'Yes' if violation_instance.is_exam_terminated else 'No'}"
+                if first_item.instructor_notes:
+                    first_item.instructor_notes += f"\n\n{violation_note}"
+                else:
+                    first_item.instructor_notes = violation_note
+                first_item.save()
+        
         # Try to auto-grade if possible (for now, we'll just save without scoring)
         # In a real implementation, this would auto-grade MCQs
         attempt.save()
         
-        messages.success(request, 'Exam submitted successfully!')
+        if force_terminated:
+            messages.warning(request, 'Exam was terminated due to proctoring violation and has been automatically submitted.')
+        else:
+            messages.success(request, 'Exam submitted successfully!')
+        
         return redirect('exams:exam_results', attempt_id=attempt.id)
     
     return render(request, 'exams/take_exam.html', {

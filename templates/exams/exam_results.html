@@ -21,6 +21,17 @@
                 <p class="font-semibold">Score:</p>
                 {% if attempt.is_graded %}
                     <p class="text-2xl font-bold text-green-600">{{ attempt.score|default:"0" }}%</p>
+                    {% if attempt.violations.exists %}
+                        <div class="mt-2 p-2 bg-red-50 border border-red-200 rounded text-sm">
+                            <p class="font-medium text-red-800">⚠️ Proctoring Violations:</p>
+                            {% for violation in attempt.violations.all %}
+                                <p class="text-red-700">- {{ violation.get_violation_type_display }}: -{{ violation.grade_deduction }}%</p>
+                            {% endfor %}
+                            {% if attempt.violations.count > 1 %}
+                                <p class="font-medium text-red-800 mt-1">Total Deduction: -{{ attempt.get_total_violation_deduction }}%</p>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                 {% else %}
                     <p class="text-lg text-yellow-600">Under Review</p>
                     <p class="text-sm text-gray-500">Your exam is being graded by the instructor</p>

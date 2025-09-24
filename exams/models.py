@@ -59,7 +59,7 @@ class ExamAttempt(models.Model):
         return f"{self.exam.title} - {self.student.username}"
     
     def calculate_score(self):
-        """Calculate the score for this attempt based on graded items"""
+        """Calculate the score for this attempt based on graded items and apply violation deductions"""
         if not self.is_submitted:
             return None
             
@@ -77,10 +77,27 @@ class ExamAttempt(models.Model):
             if item.points_awarded is not None:
                 earned_points += float(item.points_awarded)
         
-        # Calculate percentage
+        # Calculate base percentage
         if total_points > 0:
-            return round((earned_points / total_points) * 100, 2)
-        return 0
+            base_score = (earned_points / total_points) * 100
+        else:
+            base_score = 0
+        
+        # Apply violation deductions
+        total_deduction = 0
+        violations = self.violations.all()
+        for violation in violations:
+            if violation.grade_deduction:
+                total_deduction += violation.grade_deduction
+        
+        # Apply deductions (minimum score is 0)
+        final_score = max(0, base_score - total_deduction)
+        
+        return round(final_score, 2)
+    
+    def get_total_violation_deduction(self):
+        """Calculate total percentage deduction from violations"""
+        return sum(violation.grade_deduction for violation in self.violations.all() if violation.grade_deduction)
     
     def auto_grade_mcq(self):
         """Automatically grade multiple choice questions (placeholder for future implementation)"""
@@ -104,5 +121,29 @@ class AttemptItem(models.Model):
     
     class Meta:
         unique_together = ('attempt', 'question')
+
+class ProctoringViolation(models.Model):
+    """Model to track proctoring violations during exams"""
+    VIOLATION_TYPES = [
+        ('multiple_faces', 'Multiple Faces Detected'),
+        ('no_face', 'No Face Detected'),
+        ('no_face_timeout', 'Extended No Face Detection'),
+        ('camera_disabled', 'Camera Disabled'),
+        ('other', 'Other Violation')
+    ]
+    
+    attempt = models.ForeignKey(ExamAttempt, on_delete=models.CASCADE, related_name='violations')
+    violation_type = models.CharField(max_length=20, choices=VIOLATION_TYPES)
+    reason = models.TextField()
+    violation_data = models.JSONField(default=dict, blank=True)  # Store detailed violation information
+    timestamp = models.DateTimeField(auto_now_add=True)
+    is_exam_terminated = models.BooleanField(default=False)
+    grade_deduction = models.DecimalField(max_digits=5, decimal_places=2, default=0, help_text="Percentage deduction from final grade")
+    
+    def __str__(self):
+        return f"Violation: {self.get_violation_type_display()} - {self.attempt.exam.title} ({self.attempt.student.username})"
+    
+    class Meta:
+        ordering = ['-timestamp']
 
 # Create your models here.

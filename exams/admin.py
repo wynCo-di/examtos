@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Exam, ExamToken, ExamAttempt, AttemptItem
+from .models import Exam, ExamToken, ExamAttempt, AttemptItem, ProctoringViolation
 
 @admin.register(Exam)
 class ExamAdmin(admin.ModelAdmin):
@@ -25,3 +25,15 @@ class ExamAttemptAdmin(admin.ModelAdmin):
 class AttemptItemAdmin(admin.ModelAdmin):
     list_display = ('attempt', 'question', 'is_correct', 'points_awarded')
     list_filter = ('attempt', 'is_correct')
+
+@admin.register(ProctoringViolation)
+class ProctoringViolationAdmin(admin.ModelAdmin):
+    list_display = ('attempt', 'violation_type', 'reason', 'timestamp', 'is_exam_terminated')
+    list_filter = ('violation_type', 'timestamp', 'is_exam_terminated')
+    search_fields = ('attempt__student__username', 'attempt__exam__title', 'reason')
+    ordering = ('-timestamp',)
+    readonly_fields = ('timestamp', 'violation_data')
+    
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs.select_related('attempt__student', 'attempt__exam')
