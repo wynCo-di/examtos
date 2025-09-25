@@ -5,14 +5,16 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
 from django.utils.safestring import mark_safe
-from django.db.models import Avg, Count, Sum, Q
+from django.db.models import Avg, Count, Sum, Q, Case, When, IntegerField
 from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
 import json
+import csv
+from collections import defaultdict
 from .models import Exam, ExamToken, ExamAttempt, AttemptItem, ProctoringViolation
 from testspecs.models import TestTemplate, SpecificationCell
 from accounts.models import User
-from testbank.models import Question, Topic, BloomLevel
+from testbank.models import Question, Topic, BloomLevel, QuestionChoice
 
 @login_required
 def generate_exam_page(request):
@@ -1750,3 +1752,1094 @@ def print_exam_pdf(request, exam_id):
     response['Content-Disposition'] = f'attachment; filename="{safe_title}_Questionnaire_{timezone.now().strftime("%Y%m%d")}.pdf"'
     
     return response
+
+
+@login_required
+def item_analysis(request, exam_id):
+    """Display detailed item analysis for an exam"""
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    
+    # Get view mode from query parameters, default to 'cards'
+    view_mode = request.GET.get('view', 'cards')
+    
+    # Get all completed attempts for this exam
+    attempts = ExamAttempt.objects.filter(
+        exam=exam, 
+        is_submitted=True
+    ).select_related('student').prefetch_related(
+        'items__question__choices'
+    )
+    
+    if not attempts.exists():
+        messages.info(request, 'No completed attempts found for this exam.')
+        return redirect('exams:all_exam_submissions', exam_id=exam.id)
+    
+    # Get all questions in the exam
+    exam_questions = exam.exam_questions.select_related(
+        'question__topic', 
+        'question__bloom_level'
+    ).prefetch_related('question__choices').order_by('order')
+    
+    analysis_data = []
+    total_attempts = attempts.count()
+    
+    for exam_question in exam_questions:
+        question = exam_question.question
+        
+        # Get all attempt items for this question
+        question_attempts = AttemptItem.objects.filter(
+            attempt__in=attempts,
+            question=question
+        ).select_related('attempt__student')
+        
+        # Count correct and incorrect responses
+        correct_count = question_attempts.filter(is_correct=True).count()
+        incorrect_count = question_attempts.filter(is_correct=False).count()
+        unanswered_count = total_attempts - question_attempts.count()
+        
+        # Calculate difficulty index (percentage who got it correct)
+        difficulty_index = (correct_count / total_attempts * 100) if total_attempts > 0 else 0
+        
+        # Determine difficulty level
+        if difficulty_index >= 80:
+            difficulty_level = 'Easy'
+            difficulty_class = 'text-green-600'
+        elif difficulty_index >= 60:
+            difficulty_level = 'Moderate'
+            difficulty_class = 'text-yellow-600'
+        else:
+            difficulty_level = 'Difficult'
+            difficulty_class = 'text-red-600'
+        
+        # Analysis for MCQ questions
+        choice_analysis = []
+        if question.question_type == 'mcq':
+            choices = question.choices.all().order_by('choice_letter')
+            for choice in choices:
+                choice_count = question_attempts.filter(answer_choice=choice.choice_letter).count()
+                choice_percentage = (choice_count / total_attempts * 100) if total_attempts > 0 else 0
+                
+                choice_analysis.append({
+                    'letter': choice.choice_letter,
+                    'text': choice.choice_text,
+                    'is_correct': choice.is_correct,
+                    'count': choice_count,
+                    'percentage': round(choice_percentage, 1)
+                })
+        
+        # Get students who answered correctly/incorrectly
+        correct_students = []
+        incorrect_students = []
+        
+        for attempt_item in question_attempts:
+            student_info = {
+                'name': attempt_item.attempt.student.get_full_name() or attempt_item.attempt.student.username,
+                'username': attempt_item.attempt.student.username,
+                'answer': attempt_item.answer_choice if question.question_type == 'mcq' else attempt_item.answer_text[:50] + '...' if len(attempt_item.answer_text) > 50 else attempt_item.answer_text,
+                'points_awarded': attempt_item.points_awarded
+            }
+            
+            if attempt_item.is_correct:
+                correct_students.append(student_info)
+            else:
+                incorrect_students.append(student_info)
+        
+        # Calculate discrimination index (if we have enough data)
+        discrimination_index = None
+        if total_attempts >= 10:  # Need reasonable sample size
+            # Get top and bottom 27% of performers
+            sorted_attempts = attempts.order_by('-score')
+            top_27_percent = int(total_attempts * 0.27)
+            bottom_27_percent = int(total_attempts * 0.27)
+            
+            if top_27_percent > 0 and bottom_27_percent > 0:
+                top_performers = sorted_attempts[:top_27_percent]
+                bottom_performers = sorted_attempts.reverse()[:bottom_27_percent]
+                
+                top_correct = AttemptItem.objects.filter(
+                    attempt__in=top_performers,
+                    question=question,
+                    is_correct=True
+                ).count()
+                
+                bottom_correct = AttemptItem.objects.filter(
+                    attempt__in=bottom_performers,
+                    question=question,
+                    is_correct=True
+                ).count()
+                
+                # Discrimination index = (Top correct % - Bottom correct %)
+                top_percentage = (top_correct / top_27_percent * 100) if top_27_percent > 0 else 0
+                bottom_percentage = (bottom_correct / bottom_27_percent * 100) if bottom_27_percent > 0 else 0
+                discrimination_index = round(top_percentage - bottom_percentage, 1)
+        
+        analysis_data.append({
+            'question': question,
+            'order': exam_question.order,
+            'total_attempts': total_attempts,
+            'correct_count': correct_count,
+            'incorrect_count': incorrect_count,
+            'unanswered_count': unanswered_count,
+            'difficulty_index': round(difficulty_index, 1),
+            'difficulty_level': difficulty_level,
+            'difficulty_class': difficulty_class,
+            'discrimination_index': discrimination_index,
+            'choice_analysis': choice_analysis,
+            'correct_students': correct_students,
+            'incorrect_students': incorrect_students,
+        })
+    
+    context = {
+        'exam': exam,
+        'analysis_data': analysis_data,
+        'total_attempts': total_attempts,
+        'exam_questions_count': exam_questions.count(),
+        'view_mode': view_mode,
+    }
+    
+    return render(request, 'exams/item_analysis.html', context)
+
+
+@login_required
+def export_item_analysis(request, exam_id):
+    """Export item analysis data as CSV or JSON"""
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    
+    # Get export format from query parameters, default to 'csv'
+    export_format = request.GET.get('format', 'csv')
+    
+    # Get all completed attempts for this exam
+    attempts = ExamAttempt.objects.filter(
+        exam=exam, 
+        is_submitted=True
+    ).select_related('student').prefetch_related(
+        'items__question__choices'
+    )
+    
+    if not attempts.exists():
+        messages.error(request, 'No completed attempts found for this exam.')
+        return redirect('exams:item_analysis', exam_id=exam.id)
+    
+    # Get all questions in the exam
+    exam_questions = exam.exam_questions.select_related(
+        'question__topic', 
+        'question__bloom_level'
+    ).prefetch_related('question__choices').order_by('order')
+    
+    total_attempts = attempts.count()
+    
+    # Prepare export data
+    export_data = []
+    
+    for exam_question in exam_questions:
+        question = exam_question.question
+        
+        # Get all attempt items for this question
+        question_attempts = AttemptItem.objects.filter(
+            attempt__in=attempts,
+            question=question
+        ).select_related('attempt__student')
+        
+        # Count correct and incorrect responses
+        correct_count = question_attempts.filter(is_correct=True).count()
+        incorrect_count = question_attempts.filter(is_correct=False).count()
+        unanswered_count = total_attempts - question_attempts.count()
+        
+        # Calculate difficulty index
+        difficulty_index = (correct_count / total_attempts * 100) if total_attempts > 0 else 0
+        
+        # Determine difficulty level
+        if difficulty_index >= 80:
+            difficulty_level = 'Easy'
+        elif difficulty_index >= 60:
+            difficulty_level = 'Moderate'
+        else:
+            difficulty_level = 'Difficult'
+        
+        # Calculate discrimination index if enough data
+        discrimination_index = None
+        if total_attempts >= 10:
+            sorted_attempts = attempts.order_by('-score')
+            top_27_percent = int(total_attempts * 0.27)
+            bottom_27_percent = int(total_attempts * 0.27)
+            
+            if top_27_percent > 0 and bottom_27_percent > 0:
+                top_performers = sorted_attempts[:top_27_percent]
+                bottom_performers = sorted_attempts.reverse()[:bottom_27_percent]
+                
+                top_correct = AttemptItem.objects.filter(
+                    attempt__in=top_performers,
+                    question=question,
+                    is_correct=True
+                ).count()
+                
+                bottom_correct = AttemptItem.objects.filter(
+                    attempt__in=bottom_performers,
+                    question=question,
+                    is_correct=True
+                ).count()
+                
+                top_percentage = (top_correct / top_27_percent * 100) if top_27_percent > 0 else 0
+                bottom_percentage = (bottom_correct / bottom_27_percent * 100) if bottom_27_percent > 0 else 0
+                discrimination_index = round(top_percentage - bottom_percentage, 1)
+        
+        # Choice analysis for MCQ
+        choice_distribution = {}
+        if question.question_type == 'mcq':
+            choices = question.choices.all().order_by('choice_letter')
+            for choice in choices:
+                choice_count = question_attempts.filter(answer_choice=choice.choice_letter).count()
+                choice_percentage = (choice_count / total_attempts * 100) if total_attempts > 0 else 0
+                choice_distribution[choice.choice_letter] = {
+                    'text': choice.choice_text,
+                    'count': choice_count,
+                    'percentage': round(choice_percentage, 1),
+                    'is_correct': choice.is_correct
+                }
+        
+        export_data.append({
+            'question_order': exam_question.order,
+            'question_text': question.text,
+            'topic': question.topic.name,
+            'bloom_level': question.bloom_level.name,
+            'question_type': question.question_type,
+            'total_attempts': total_attempts,
+            'correct_count': correct_count,
+            'incorrect_count': incorrect_count,
+            'unanswered_count': unanswered_count,
+            'difficulty_index': round(difficulty_index, 1),
+            'difficulty_level': difficulty_level,
+            'discrimination_index': discrimination_index,
+            'choice_distribution': choice_distribution
+        })
+    
+    # Generate filename
+    safe_title = "".join(c for c in exam.title if c.isalnum() or c in (' ', '-', '_')).rstrip()
+    safe_title = safe_title.replace(' ', '_')
+    timestamp = timezone.now().strftime("%Y%m%d_%H%M%S")
+    
+    if export_format.lower() == 'json':
+        # Export as JSON
+        response = HttpResponse(content_type='application/json')
+        response['Content-Disposition'] = f'attachment; filename="{safe_title}_ItemAnalysis_{timestamp}.json"'
+        
+        export_json = {
+            'exam_title': exam.title,
+            'export_date': timezone.now().isoformat(),
+            'total_attempts': total_attempts,
+            'total_questions': len(export_data),
+            'analysis_data': export_data
+        }
+        
+        json.dump(export_json, response, indent=2)
+        return response
+    
+    else:
+        # Export as CSV (default)
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = f'attachment; filename="{safe_title}_ItemAnalysis_{timestamp}.csv"'
+        
+        writer = csv.writer(response)
+        
+        # Write header row
+        header = [
+            'Question Order', 'Question Text', 'Topic', 'Bloom Level', 'Question Type',
+            'Total Attempts', 'Correct Count', 'Incorrect Count', 'Unanswered Count',
+            'Difficulty Index (%)', 'Difficulty Level', 'Discrimination Index (%)'
+        ]
+        
+        # Add choice columns for MCQ questions
+        max_choices = max([len(item['choice_distribution']) for item in export_data if item['choice_distribution']], default=0)
+        for i in range(max_choices):
+            choice_letter = chr(65 + i)  # A, B, C, D...
+            header.extend([f'Choice {choice_letter} Text', f'Choice {choice_letter} Count', f'Choice {choice_letter} %', f'Choice {choice_letter} Correct'])
+        
+        writer.writerow(header)
+        
+        # Write data rows
+        for item in export_data:
+            row = [
+                item['question_order'],
+                item['question_text'][:100] + '...' if len(item['question_text']) > 100 else item['question_text'],
+                item['topic'],
+                item['bloom_level'],
+                item['question_type'],
+                item['total_attempts'],
+                item['correct_count'],
+                item['incorrect_count'],
+                item['unanswered_count'],
+                item['difficulty_index'],
+                item['difficulty_level'],
+                item['discrimination_index'] if item['discrimination_index'] is not None else 'N/A'
+            ]
+            
+            # Add choice data
+            choices = item['choice_distribution']
+            for i in range(max_choices):
+                choice_letter = chr(65 + i)
+                if choice_letter in choices:
+                    choice = choices[choice_letter]
+                    row.extend([
+                        choice['text'][:50] + '...' if len(choice['text']) > 50 else choice['text'],
+                        choice['count'],
+                        choice['percentage'],
+                        'Yes' if choice['is_correct'] else 'No'
+                    ])
+                else:
+                    row.extend(['', '', '', ''])
+            
+            writer.writerow(row)
+        
+        return response
+
+
+@login_required
+def export_item_analysis_pdf(request, exam_id):
+    """Export item analysis as a professional PDF report"""
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    
+    # Import ReportLab components
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, PageBreak
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.lib.pagesizes import letter, A4
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
+    from io import BytesIO
+    import matplotlib
+    matplotlib.use('Agg')  # Use non-interactive backend
+    import matplotlib.pyplot as plt
+    import numpy as np
+    
+    # Get all completed attempts for this exam
+    attempts = ExamAttempt.objects.filter(
+        exam=exam, 
+        is_submitted=True
+    ).select_related('student').prefetch_related(
+        'items__question__choices'
+    )
+    
+    if not attempts.exists():
+        messages.error(request, 'No completed attempts found for this exam.')
+        return redirect('exams:item_analysis', exam_id=exam.id)
+    
+    # Get all questions in the exam
+    exam_questions = exam.exam_questions.select_related(
+        'question__topic', 
+        'question__bloom_level'
+    ).prefetch_related('question__choices').order_by('order')
+    
+    total_attempts = attempts.count()
+    
+    # Create a BytesIO buffer to receive PDF data
+    buffer = BytesIO()
+    
+    # Create the PDF object with margins
+    doc = SimpleDocTemplate(
+        buffer, 
+        pagesize=A4,
+        rightMargin=50, leftMargin=50,
+        topMargin=50, bottomMargin=50
+    )
+    styles = getSampleStyleSheet()
+    story = []
+    
+    # Custom styles
+    title_style = ParagraphStyle(
+        'ItemAnalysisTitle',
+        parent=styles['Heading1'],
+        fontSize=20,
+        spaceAfter=20,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor('#4A5568'),
+        fontName='Helvetica-Bold'
+    )
+    
+    subtitle_style = ParagraphStyle(
+        'ItemAnalysisSubtitle',
+        parent=styles['Normal'],
+        fontSize=14,
+        spaceAfter=15,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor('#718096')
+    )
+    
+    header_style = ParagraphStyle(
+        'SectionHeader',
+        parent=styles['Heading2'],
+        fontSize=16,
+        spaceAfter=10,
+        spaceBefore=20,
+        textColor=colors.HexColor('#2D3748'),
+        fontName='Helvetica-Bold'
+    )
+    
+    question_header_style = ParagraphStyle(
+        'QuestionHeader',
+        parent=styles['Heading3'],
+        fontSize=12,
+        spaceAfter=8,
+        spaceBefore=15,
+        textColor=colors.HexColor('#4A5568'),
+        fontName='Helvetica-Bold'
+    )
+    
+    # Title page
+    story.append(Paragraph("Item Analysis Report", title_style))
+    story.append(Paragraph(f"Exam: {exam.title}", subtitle_style))
+    story.append(Spacer(1, 20))
+    
+    # Report info table
+    report_info_data = [
+        ['Report Generated:', timezone.now().strftime('%B %d, %Y at %I:%M %p')],
+        ['Instructor:', request.user.get_full_name() or request.user.username],
+        ['Total Attempts:', str(total_attempts)],
+        ['Total Questions:', str(exam_questions.count())],
+        ['Exam Description:', exam.description or 'No description provided']
+    ]
+    
+    report_info_table = Table(report_info_data, colWidths=[2.5*inch, 4*inch])
+    report_info_table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, colors.HexColor('#F7FAFC')]),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0'))
+    ]))
+    
+    story.append(report_info_table)
+    story.append(Spacer(1, 30))
+    
+    # Generate analysis data and create charts
+    analysis_data = []
+    difficulty_data = []
+    discrimination_data = []
+    
+    for exam_question in exam_questions:
+        question = exam_question.question
+        
+        # Get all attempt items for this question
+        question_attempts = AttemptItem.objects.filter(
+            attempt__in=attempts,
+            question=question
+        ).select_related('attempt__student')
+        
+        # Count correct and incorrect responses
+        correct_count = question_attempts.filter(is_correct=True).count()
+        incorrect_count = question_attempts.filter(is_correct=False).count()
+        unanswered_count = total_attempts - question_attempts.count()
+        
+        # Calculate difficulty index
+        difficulty_index = (correct_count / total_attempts * 100) if total_attempts > 0 else 0
+        
+        # Determine difficulty level
+        if difficulty_index >= 80:
+            difficulty_level = 'Easy'
+        elif difficulty_index >= 60:
+            difficulty_level = 'Moderate'
+        else:
+            difficulty_level = 'Difficult'
+        
+        # Calculate discrimination index if enough data
+        discrimination_index = None
+        if total_attempts >= 10:
+            sorted_attempts = attempts.order_by('-score')
+            top_27_percent = int(total_attempts * 0.27)
+            bottom_27_percent = int(total_attempts * 0.27)
+            
+            if top_27_percent > 0 and bottom_27_percent > 0:
+                top_performers = sorted_attempts[:top_27_percent]
+                bottom_performers = sorted_attempts.reverse()[:bottom_27_percent]
+                
+                top_correct = AttemptItem.objects.filter(
+                    attempt__in=top_performers,
+                    question=question,
+                    is_correct=True
+                ).count()
+                
+                bottom_correct = AttemptItem.objects.filter(
+                    attempt__in=bottom_performers,
+                    question=question,
+                    is_correct=True
+                ).count()
+                
+                top_percentage = (top_correct / top_27_percent * 100) if top_27_percent > 0 else 0
+                bottom_percentage = (bottom_correct / bottom_27_percent * 100) if bottom_27_percent > 0 else 0
+                discrimination_index = round(top_percentage - bottom_percentage, 1)
+        
+        # Choice analysis for MCQ
+        choice_distribution = {}
+        if question.question_type == 'mcq':
+            choices = question.choices.all().order_by('choice_letter')
+            for choice in choices:
+                choice_count = question_attempts.filter(answer_choice=choice.choice_letter).count()
+                choice_percentage = (choice_count / total_attempts * 100) if total_attempts > 0 else 0
+                choice_distribution[choice.choice_letter] = {
+                    'text': choice.choice_text,
+                    'count': choice_count,
+                    'percentage': round(choice_percentage, 1),
+                    'is_correct': choice.is_correct
+                }
+        
+        analysis_item = {
+            'question_order': exam_question.order,
+            'question': question,
+            'total_attempts': total_attempts,
+            'correct_count': correct_count,
+            'incorrect_count': incorrect_count,
+            'unanswered_count': unanswered_count,
+            'difficulty_index': round(difficulty_index, 1),
+            'difficulty_level': difficulty_level,
+            'discrimination_index': discrimination_index,
+            'choice_distribution': choice_distribution
+        }
+        
+        analysis_data.append(analysis_item)
+        difficulty_data.append(difficulty_index)
+        if discrimination_index is not None:
+            discrimination_data.append(discrimination_index)
+    
+    # Create summary statistics chart
+    fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(2, 2, figsize=(12, 10))
+    fig.suptitle('Item Analysis Summary', fontsize=16, fontweight='bold')
+    
+    # Difficulty distribution
+    difficulty_levels = ['Easy (≥80%)', 'Moderate (60-79%)', 'Difficult (<60%)']
+    difficulty_counts = [
+        sum(1 for d in difficulty_data if d >= 80),
+        sum(1 for d in difficulty_data if 60 <= d < 80),
+        sum(1 for d in difficulty_data if d < 60)
+    ]
+    colors_pie = ['#48BB78', '#ED8936', '#F56565']
+    ax1.pie(difficulty_counts, labels=difficulty_levels, colors=colors_pie, autopct='%1.1f%%')
+    ax1.set_title('Question Difficulty Distribution')
+    
+    # Difficulty histogram
+    ax2.hist(difficulty_data, bins=10, color='#4299E1', alpha=0.7, edgecolor='black')
+    ax2.set_xlabel('Difficulty Index (%)')
+    ax2.set_ylabel('Number of Questions')
+    ax2.set_title('Difficulty Index Distribution')
+    ax2.axvline(x=80, color='red', linestyle='--', alpha=0.7, label='Easy Threshold')
+    ax2.axvline(x=60, color='orange', linestyle='--', alpha=0.7, label='Moderate Threshold')
+    ax2.legend()
+    
+    # Discrimination scatter plot
+    if discrimination_data:
+        question_numbers = [i+1 for i, item in enumerate(analysis_data) if item['discrimination_index'] is not None]
+        ax3.scatter(question_numbers, discrimination_data, color='#9F7AEA', alpha=0.7)
+        ax3.set_xlabel('Question Number')
+        ax3.set_ylabel('Discrimination Index (%)')
+        ax3.set_title('Question Discrimination Indices')
+        ax3.axhline(y=30, color='green', linestyle='--', alpha=0.7, label='Excellent (≥30%)')
+        ax3.axhline(y=20, color='orange', linestyle='--', alpha=0.7, label='Good (≥20%)')
+        ax3.axhline(y=10, color='red', linestyle='--', alpha=0.7, label='Fair (≥10%)')
+        ax3.legend()
+    else:
+        ax3.text(0.5, 0.5, 'Insufficient data\nfor discrimination\nanalysis', 
+                ha='center', va='center', transform=ax3.transAxes, fontsize=12)
+        ax3.set_title('Question Discrimination Indices')
+    
+    # Response rate chart
+    avg_correct = np.mean([item['correct_count'] for item in analysis_data])
+    avg_incorrect = np.mean([item['incorrect_count'] for item in analysis_data])
+    avg_unanswered = np.mean([item['unanswered_count'] for item in analysis_data])
+    
+    response_labels = ['Correct', 'Incorrect', 'Unanswered']
+    response_values = [avg_correct, avg_incorrect, avg_unanswered]
+    response_colors = ['#48BB78', '#F56565', '#A0AEC0']
+    
+    ax4.bar(response_labels, response_values, color=response_colors)
+    ax4.set_ylabel('Average Count')
+    ax4.set_title('Average Response Distribution')
+    
+    plt.tight_layout()
+    
+    # Save chart to buffer
+    chart_buffer = BytesIO()
+    plt.savefig(chart_buffer, format='png', dpi=300, bbox_inches='tight')
+    chart_buffer.seek(0)
+    plt.close()
+    
+    # Add chart to PDF
+    story.append(Paragraph("Statistical Overview", header_style))
+    chart_image = Image(chart_buffer, width=7*inch, height=5.8*inch)
+    story.append(chart_image)
+    story.append(PageBreak())
+    
+    # Summary statistics table
+    story.append(Paragraph("Summary Statistics", header_style))
+    
+    summary_data = [
+        ['Metric', 'Value', 'Interpretation'],
+        ['Total Questions', str(len(analysis_data)), 'Number of questions analyzed'],
+        ['Average Difficulty', f"{np.mean(difficulty_data):.1f}%", 'Overall question difficulty'],
+        ['Easiest Question', f"Q{difficulty_data.index(max(difficulty_data)) + 1} ({max(difficulty_data):.1f}%)", 'Highest success rate'],
+        ['Hardest Question', f"Q{difficulty_data.index(min(difficulty_data)) + 1} ({min(difficulty_data):.1f}%)", 'Lowest success rate'],
+    ]
+    
+    if discrimination_data:
+        summary_data.extend([
+            ['Average Discrimination', f"{np.mean(discrimination_data):.1f}%", 'Overall question discrimination'],
+            ['Best Discriminator', f"Q{[i+1 for i, item in enumerate(analysis_data) if item['discrimination_index'] == max(discrimination_data)][0]} ({max(discrimination_data):.1f}%)", 'Best at distinguishing high/low performers']
+        ])
+    
+    summary_table = Table(summary_data, colWidths=[2*inch, 1.5*inch, 3*inch])
+    summary_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4A5568')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F7FAFC')]),
+        ('GRID', (0, 0), (-1, -1), 1, colors.HexColor('#E2E8F0'))
+    ]))
+    
+    story.append(summary_table)
+    story.append(Spacer(1, 20))
+    
+    # Question-by-question analysis
+    story.append(PageBreak())
+    story.append(Paragraph("Detailed Question Analysis", header_style))
+    
+    for item in analysis_data:
+        question = item['question']
+        
+        # Question header
+        story.append(Paragraph(f"Question {item['question_order']}: {question.topic.name} - {question.bloom_level.name}", question_header_style))
+        
+        # Question text
+        question_text = question.text[:200] + "..." if len(question.text) > 200 else question.text
+        story.append(Paragraph(f"<b>Question:</b> {question_text}", styles['Normal']))
+        story.append(Spacer(1, 8))
+        
+        # Statistics table
+        question_stats = [
+            ['Statistic', 'Value', 'Percentage'],
+            ['Correct Responses', str(item['correct_count']), f"{item['difficulty_index']}%"],
+            ['Incorrect Responses', str(item['incorrect_count']), f"{(item['incorrect_count']/item['total_attempts']*100):.1f}%"],
+            ['Unanswered', str(item['unanswered_count']), f"{(item['unanswered_count']/item['total_attempts']*100):.1f}%"],
+            ['Difficulty Level', item['difficulty_level'], '-'],
+        ]
+        
+        if item['discrimination_index'] is not None:
+            question_stats.append(['Discrimination Index', f"{item['discrimination_index']}%", '-'])
+        
+        stats_table = Table(question_stats, colWidths=[2*inch, 1.5*inch, 1.5*inch])
+        stats_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#EDF2F7')),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E0'))
+        ]))
+        
+        story.append(stats_table)
+        
+        # Choice analysis for MCQ questions
+        if item['choice_distribution']:
+            story.append(Spacer(1, 10))
+            story.append(Paragraph("<b>Choice Distribution:</b>", styles['Normal']))
+            
+            choice_data = [['Choice', 'Text', 'Count', 'Percentage', 'Correct']]
+            for letter, choice in item['choice_distribution'].items():
+                choice_data.append([
+                    letter,
+                    choice['text'][:40] + "..." if len(choice['text']) > 40 else choice['text'],
+                    str(choice['count']),
+                    f"{choice['percentage']}%",
+                    "✓" if choice['is_correct'] else "✗"
+                ])
+            
+            choice_table = Table(choice_data, colWidths=[0.6*inch, 2.5*inch, 0.8*inch, 0.8*inch, 0.6*inch])
+            choice_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#EDF2F7')),
+                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                ('ALIGN', (2, 0), (-1, -1), 'CENTER'),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E0'))
+            ]))
+            
+            story.append(choice_table)
+        
+        story.append(Spacer(1, 20))
+    
+    # Recommendations section
+    story.append(PageBreak())
+    story.append(Paragraph("Recommendations", header_style))
+    
+    recommendations = []
+    
+    # Analyze difficulty distribution
+    easy_questions = sum(1 for d in difficulty_data if d >= 80)
+    difficult_questions = sum(1 for d in difficulty_data if d < 60)
+    
+    if easy_questions > len(difficulty_data) * 0.5:
+        recommendations.append("Consider increasing the difficulty of some questions as over 50% are classified as 'Easy'.")
+    
+    if difficult_questions > len(difficulty_data) * 0.3:
+        recommendations.append("Review difficult questions (difficulty < 60%) as they may be too challenging or poorly worded.")
+    
+    # Analyze discrimination
+    if discrimination_data:
+        poor_discrimination = sum(1 for d in discrimination_data if d < 10)
+        if poor_discrimination > 0:
+            recommendations.append(f"{poor_discrimination} question(s) have poor discrimination (< 10%). Consider revising these questions.")
+    
+    # Overall assessment quality
+    avg_difficulty = np.mean(difficulty_data)
+    if avg_difficulty > 85:
+        recommendations.append("The overall exam appears to be quite easy. Consider adding more challenging questions.")
+    elif avg_difficulty < 50:
+        recommendations.append("The overall exam appears to be very difficult. Consider reviewing question clarity and content coverage.")
+    
+    if not recommendations:
+        recommendations.append("The exam demonstrates good balance in difficulty and discrimination. Continue monitoring future performance.")
+    
+    for i, rec in enumerate(recommendations, 1):
+        story.append(Paragraph(f"{i}. {rec}", styles['Normal']))
+        story.append(Spacer(1, 10))
+    
+    # Build PDF
+    doc.build(story)
+    
+    # Get the value of the BytesIO buffer and write it to the response
+    pdf = buffer.getvalue()
+    buffer.close()
+    
+    # Generate filename
+    safe_title = "".join(c for c in exam.title if c.isalnum() or c in (' ', '-', '_')).rstrip()
+    safe_title = safe_title.replace(' ', '_')
+    timestamp = timezone.now().strftime("%Y%m%d_%H%M%S")
+    
+    # Create response
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{safe_title}_ItemAnalysis_Report_{timestamp}.pdf"'
+    
+    return response
+
+
+@login_required
+def export_exam_results(request, exam_id):
+    """Export exam results/submissions in various formats"""
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    
+    # Helper function for duration calculation
+    def calculate_duration_minutes(attempt):
+        """Calculate duration in minutes from started_at and completed_at"""
+        if attempt.started_at and attempt.completed_at:
+            duration = attempt.completed_at - attempt.started_at
+            return round(duration.total_seconds() / 60, 1)
+        return None
+    
+    def format_duration_display(attempt):
+        """Format duration for display in reports"""
+        duration_minutes = calculate_duration_minutes(attempt)
+        if duration_minutes:
+            if duration_minutes >= 60:
+                hours = int(duration_minutes // 60)
+                minutes = int(duration_minutes % 60)
+                return f"{hours}h {minutes}m"
+            else:
+                return f"{duration_minutes:.0f} min"
+        return 'N/A'
+    
+    # Get export format from query parameters, default to 'csv'
+    export_format = request.GET.get('format', 'csv')
+    
+    # Get all attempts for this exam
+    attempts = ExamAttempt.objects.filter(
+        exam=exam
+    ).select_related('student').prefetch_related(
+        'items__question__topic',
+        'items__question__bloom_level'
+    ).order_by('-completed_at')
+    
+    if not attempts.exists():
+        messages.error(request, 'No submissions found for this exam.')
+        return redirect('exams:all_exam_submissions', exam_id=exam.id)
+    
+    # Generate filename
+    safe_title = "".join(c for c in exam.title if c.isalnum() or c in (' ', '-', '_')).rstrip()
+    safe_title = safe_title.replace(' ', '_')
+    timestamp = timezone.now().strftime("%Y%m%d_%H%M%S")
+    
+    if export_format.lower() == 'json':
+        # Export as JSON
+        response = HttpResponse(content_type='application/json')
+        response['Content-Disposition'] = f'attachment; filename="{safe_title}_Results_{timestamp}.json"'
+        
+        export_data = {
+            'exam_info': {
+                'title': exam.title,
+                'description': exam.description,
+                'created_at': exam.created_at.isoformat(),
+                'instructor': request.user.get_full_name() or request.user.username,
+                'total_questions': exam.exam_questions.count()
+            },
+            'export_info': {
+                'export_date': timezone.now().isoformat(),
+                'total_submissions': attempts.count(),
+                'format': 'json'
+            },
+            'submissions': []
+        }
+        
+        for attempt in attempts:
+            # Get detailed answers for this attempt
+            attempt_items = attempt.items.select_related('question').all()
+            
+            answers_data = []
+            for item in attempt_items:
+                exam_question = item.question.exam_questions.filter(exam=exam).first()
+                answers_data.append({
+                    'question_order': exam_question.order if exam_question else 0,
+                    'question_text': item.question.text,
+                    'question_type': item.question.question_type,
+                    'topic': item.question.topic.name if item.question.topic else None,
+                    'bloom_level': item.question.bloom_level.name if item.question.bloom_level else None,
+                    'student_answer': item.answer_choice if item.question.question_type == 'mcq' else item.answer_text,
+                    'is_correct': item.is_correct,
+                    'points_awarded': float(item.points_awarded) if item.points_awarded else 0,
+                    'instructor_notes': item.instructor_notes
+                })
+            
+            submission_data = {
+                'student_info': {
+                    'username': attempt.student.username,
+                    'full_name': attempt.student.get_full_name(),
+                    'email': attempt.student.email
+                },
+                'submission_info': {
+                    'submitted_at': attempt.completed_at.isoformat() if attempt.completed_at else None,
+                    'started_at': attempt.started_at.isoformat() if attempt.started_at else None,
+                    'duration_minutes': calculate_duration_minutes(attempt),
+                    'score': float(attempt.score) if attempt.score else None,
+                    'is_submitted': attempt.is_submitted,
+                    'is_graded': bool(attempt.score)
+                },
+                'answers': answers_data
+            }
+            
+            export_data['submissions'].append(submission_data)
+        
+        json.dump(export_data, response, indent=2)
+        return response
+        
+    elif export_format.lower() == 'pdf':
+        # Export as PDF Report
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import inch
+        from reportlab.lib.pagesizes import letter, A4
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+        from django.db.models import Avg, Max, Min
+        from io import BytesIO
+        
+        # Create a BytesIO buffer to receive PDF data
+        buffer = BytesIO()
+        
+        # Create the PDF object with margins
+        doc = SimpleDocTemplate(
+            buffer, 
+            pagesize=A4,
+            rightMargin=50, leftMargin=50,
+            topMargin=50, bottomMargin=50
+        )
+        styles = getSampleStyleSheet()
+        story = []
+        
+        # Custom styles
+        title_style = ParagraphStyle(
+            'ResultsTitle',
+            parent=styles['Heading1'],
+            fontSize=20,
+            spaceAfter=20,
+            alignment=TA_CENTER,
+            textColor=colors.HexColor('#4A5568'),
+            fontName='Helvetica-Bold'
+        )
+        
+        subtitle_style = ParagraphStyle(
+            'ResultsSubtitle',
+            parent=styles['Normal'],
+            fontSize=14,
+            spaceAfter=15,
+            alignment=TA_CENTER,
+            textColor=colors.HexColor('#718096')
+        )
+        
+        # Title page
+        story.append(Paragraph("Exam Results Report", title_style))
+        story.append(Paragraph(f"Exam: {exam.title}", subtitle_style))
+        story.append(Spacer(1, 20))
+        
+        # Report info table
+        report_info_data = [
+            ['Report Generated:', timezone.now().strftime('%B %d, %Y at %I:%M %p')],
+            ['Instructor:', request.user.get_full_name() or request.user.username],
+            ['Total Submissions:', str(attempts.count())],
+            ['Exam Created:', exam.created_at.strftime('%B %d, %Y')],
+            ['Exam Description:', exam.description or 'No description provided']
+        ]
+        
+        report_info_table = Table(report_info_data, colWidths=[2.5*inch, 4*inch])
+        report_info_table.setStyle(TableStyle([
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, colors.HexColor('#F7FAFC')]),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0'))
+        ]))
+        
+        story.append(report_info_table)
+        story.append(Spacer(1, 30))
+        
+        # Summary statistics
+        submitted_attempts = attempts.filter(is_submitted=True)
+        graded_attempts = submitted_attempts.filter(score__isnull=False)
+        
+        if graded_attempts.exists():
+            avg_score = graded_attempts.aggregate(Avg('score'))['score__avg']
+            highest_score = graded_attempts.aggregate(Max('score'))['score__max']
+            lowest_score = graded_attempts.aggregate(Min('score'))['score__min']
+            
+            summary_data = [
+                ['Metric', 'Value'],
+                ['Total Submissions', str(submitted_attempts.count())],
+                ['Graded Submissions', str(graded_attempts.count())],
+                ['Average Score', f"{avg_score:.1f}%" if avg_score else 'N/A'],
+                ['Highest Score', f"{highest_score:.1f}%" if highest_score else 'N/A'],
+                ['Lowest Score', f"{lowest_score:.1f}%" if lowest_score else 'N/A'],
+                ['Completion Rate', f"{(submitted_attempts.count() / attempts.count() * 100):.1f}%"]
+            ]
+            
+            summary_table = Table(summary_data, colWidths=[2.5*inch, 2*inch])
+            summary_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4A5568')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+                ('FONTSIZE', (0, 0), (-1, -1), 10),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F7FAFC')]),
+                ('GRID', (0, 0), (-1, -1), 1, colors.HexColor('#E2E8F0'))
+            ]))
+            
+            story.append(Paragraph("Summary Statistics", styles['Heading2']))
+            story.append(summary_table)
+            story.append(Spacer(1, 20))
+        
+        # Student results table
+        story.append(PageBreak())
+        story.append(Paragraph("Student Results", styles['Heading2']))
+        
+        results_data = [['Student Name', 'Username', 'Score', 'Submitted At', 'Duration', 'Status']]
+        
+        for attempt in attempts:
+            status = 'Graded' if attempt.score else ('Submitted' if attempt.is_submitted else 'In Progress')
+            score_display = f"{attempt.score:.1f}%" if attempt.score else 'Not graded'
+            duration_display = format_duration_display(attempt)
+            submitted_display = attempt.completed_at.strftime('%m/%d/%Y %H:%M') if attempt.completed_at else 'Not submitted'
+            
+            results_data.append([
+                attempt.student.get_full_name() or attempt.student.username,
+                attempt.student.username,
+                score_display,
+                submitted_display,
+                duration_display,
+                status
+            ])
+        
+        results_table = Table(results_data, colWidths=[1.5*inch, 1.2*inch, 0.8*inch, 1.3*inch, 0.8*inch, 1*inch])
+        results_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4A5568')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F7FAFC')]),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0'))
+        ]))
+        
+        story.append(results_table)
+        
+        # Build PDF
+        doc.build(story)
+        
+        # Get the value of the BytesIO buffer and write it to the response
+        pdf = buffer.getvalue()
+        buffer.close()
+        
+        # Create response
+        response = HttpResponse(pdf, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{safe_title}_Results_Report_{timestamp}.pdf"'
+        
+        return response
+    
+    else:
+        # Export as CSV (default)
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = f'attachment; filename="{safe_title}_Results_{timestamp}.csv"'
+        
+        writer = csv.writer(response)
+        
+        # Write header row
+        header = [
+            'Student Name', 'Username', 'Email', 'Score (%)', 'Submitted At', 
+            'Started At', 'Duration (minutes)', 'Status', 'Is Graded'
+        ]
+        
+        # Add question columns
+        exam_questions = exam.exam_questions.select_related('question').order_by('order')
+        for eq in exam_questions:
+            header.extend([
+                f'Q{eq.order}: Answer',
+                f'Q{eq.order}: Correct',
+                f'Q{eq.order}: Points'
+            ])
+        
+        writer.writerow(header)
+        
+        # Write data rows
+        for attempt in attempts:
+            # Get attempt items for this submission
+            attempt_items = {item.question.id: item for item in attempt.items.all()}
+            
+            status = 'Graded' if attempt.score else ('Submitted' if attempt.is_submitted else 'In Progress')
+            
+            row = [
+                attempt.student.get_full_name() or attempt.student.username,
+                attempt.student.username,
+                attempt.student.email,
+                attempt.score if attempt.score else '',
+                attempt.completed_at.strftime('%Y-%m-%d %H:%M:%S') if attempt.completed_at else '',
+                attempt.started_at.strftime('%Y-%m-%d %H:%M:%S') if attempt.started_at else '',
+                calculate_duration_minutes(attempt) or '',
+                status,
+                'Yes' if attempt.score else 'No'
+            ]
+            
+            # Add question answers
+            for eq in exam_questions:
+                item = attempt_items.get(eq.question.id)
+                if item:
+                    answer = item.answer_choice if eq.question.question_type == 'mcq' else item.answer_text[:100]
+                    row.extend([
+                        answer,
+                        'Yes' if item.is_correct else 'No',
+                        item.points_awarded if item.points_awarded else ''
+                    ])
+                else:
+                    row.extend(['Not answered', 'No', ''])
+            
+            writer.writerow(row)
+        
+        return response

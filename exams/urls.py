@@ -30,6 +30,11 @@ urlpatterns = [
     path('submissions/', views.exam_submissions_list, name='exam_submissions_list'),
     path('submissions/<int:attempt_id>/', views.view_submission, name='view_submission'),
     path('submissions/<int:exam_id>/all/', views.all_exam_submissions, name='all_exam_submissions'),
+    path('submissions/<int:exam_id>/export/', views.export_exam_results, name='export_exam_results'),
+    # Item Analysis
+    path('analysis/<int:exam_id>/', views.item_analysis, name='item_analysis'),
+    path('analysis/<int:exam_id>/export/', views.export_item_analysis, name='export_item_analysis'),
+    path('analysis/<int:exam_id>/export/pdf/', views.export_item_analysis_pdf, name='export_item_analysis_pdf'),
     # Analytics and Reports
     path('analytics/', views.analytics_dashboard, name='analytics_dashboard'),
     path('reports/generate/', views.generate_report, name='generate_report'),
