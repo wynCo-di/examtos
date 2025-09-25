@@ -6,6 +6,8 @@
 {% block extra_head %}
 <!-- Python-based Person Detection Proctoring -->
 <script src="{% static 'js/python-person-detection.js' %}"></script>
+<!-- Tab Restriction Proctoring -->
+<script src="{% static 'js/tab-restriction-proctoring.js' %}"></script>
 <style>
 /* Enhanced Camera Proctoring UI */
 #proctoring-container {
@@ -204,6 +206,14 @@
                 <span>Count:</span>
                 <span id="face-count" style="font-weight: bold; color: #10b981;">1</span>
             </div>
+            <div class="stat-item">
+                <span>Tab Monitor:</span>
+                <span id="tab-status" style="font-weight: bold; color: #10b981;">Active</span>
+            </div>
+            <div class="stat-item">
+                <span>Violations:</span>
+                <span id="violation-count" style="font-weight: bold; color: #ef4444;">0</span>
+            </div>
         </div>
     </div>
     <button class="proctoring-toggle" id="proctoring-toggle" title="Toggle camera view">
@@ -394,6 +404,37 @@ document.addEventListener('DOMContentLoaded', function() {
     // The PythonPersonDetection class will be initialized automatically
     // No complex configuration needed - it handles everything
     
+    // Initialize Tab Restriction Proctoring
+    const tabRestrictionProctoring = new TabRestrictionProctoring({
+        onViolation: (type, reason, violation) => {
+            console.warn('Tab violation:', violation);
+            // Update UI
+            const violationCountElement = document.getElementById('violation-count');
+            if (violationCountElement) {
+                violationCountElement.textContent = violation.warningNumber;
+                violationCountElement.style.color = violation.warningNumber >= 3 ? '#dc2626' : '#ef4444';
+            }
+        },
+        onExamTerminate: (violationType, reason, violations) => {
+            console.error('Exam terminated due to tab restrictions:', reason);
+        }
+    });
+    
+    // Start tab monitoring when page is ready
+    setTimeout(() => {
+        tabRestrictionProctoring.start();
+        
+        // Update tab status in UI
+        const tabStatusElement = document.getElementById('tab-status');
+        if (tabStatusElement) {
+            tabStatusElement.textContent = 'Active';
+            tabStatusElement.style.color = '#10b981';
+        }
+    }, 1000);
+    
+    // Store reference for later use
+    window.tabRestrictionProctoring = tabRestrictionProctoring;
+    
     // Exam Navigation System
     class ExamNavigator {
         constructor() {
@@ -476,6 +517,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (!this.isSubmitted) {
                     this.isSubmitted = true;
                     clearInterval(this.timerInterval);
+                    
+                    // Stop tab restriction monitoring
+                    if (window.tabRestrictionProctoring) {
+                        window.tabRestrictionProctoring.stop();
+                    }
                     
                     const submitBtn = document.getElementById('submitBtn');
                     submitBtn.disabled = true;

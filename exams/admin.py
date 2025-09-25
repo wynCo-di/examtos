@@ -28,7 +28,7 @@ class AttemptItemAdmin(admin.ModelAdmin):
 
 @admin.register(ProctoringViolation)
 class ProctoringViolationAdmin(admin.ModelAdmin):
-    list_display = ('attempt', 'violation_type', 'reason', 'timestamp', 'is_exam_terminated')
+    list_display = ('attempt', 'violation_type', 'reason', 'timestamp', 'is_exam_terminated', 'grade_deduction')
     list_filter = ('violation_type', 'timestamp', 'is_exam_terminated')
     search_fields = ('attempt__student__username', 'attempt__exam__title', 'reason')
     ordering = ('-timestamp',)

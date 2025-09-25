@@ -596,6 +596,7 @@ def take_exam(request, attempt_id):
         # Check for proctoring violations
         proctoring_violation = request.POST.get('proctoring_violation')
         proctoring_violations = request.POST.get('proctoring_violations')  # New: Multiple violations
+        tab_violations = request.POST.get('tab_violations')  # New: Tab switching violations
         force_terminated = request.POST.get('force_terminated', 'false').lower() == 'true'
         
         violation_instance = None
@@ -611,9 +612,10 @@ def take_exam(request, attempt_id):
                     attempt=attempt,
                     violation_type=violation_data.get('type', 'other'),
                     reason=violation_data.get('reason', 'Unknown violation'),
-                    violation_data=violation_data,
                     is_exam_terminated=force_terminated
                 )
+                violation_instance.set_violation_data_dict(violation_data)
+                violation_instance.save()
                 
                 print(f"Proctoring violation recorded: {violation_data}")
             except json.JSONDecodeError:
@@ -629,19 +631,46 @@ def take_exam(request, attempt_id):
                 
                 # Create violation records
                 for violation in violations_list:
-                    ProctoringViolation.objects.create(
+                    violation_obj = ProctoringViolation.objects.create(
                         attempt=attempt,
                         violation_type=violation.get('type', 'multiple_persons'),
                         reason=f"Multiple persons detected ({violation.get('personCount', 'unknown')} persons)",
-                        violation_data=violation,
                         is_exam_terminated=False,
                         grade_deduction=violation.get('deduction', 5)
                     )
+                    violation_obj.set_violation_data_dict(violation)
+                    violation_obj.save()
                 
                 print(f"Multiple violations recorded: {len(violations_list)} violations, {total_violation_deduction}% total deduction")
                 
             except json.JSONDecodeError:
                 print(f"Invalid violations data: {proctoring_violations}")
+        
+        # Process tab switching violations
+        if tab_violations:
+            import json
+            try:
+                tab_violations_data = json.loads(tab_violations)
+                violations_list = tab_violations_data.get('violations', [])
+                tab_deduction = tab_violations_data.get('total_deduction', 0)
+                total_violation_deduction += tab_deduction
+                
+                # Create violation records for tab switching
+                for violation in violations_list:
+                    violation_obj = ProctoringViolation.objects.create(
+                        attempt=attempt,
+                        violation_type=violation.get('type', 'tab_switch'),
+                        reason=violation.get('reason', 'Tab switching detected'),
+                        is_exam_terminated=force_terminated,
+                        grade_deduction=violation.get('deduction', 2)
+                    )
+                    violation_obj.set_violation_data_dict(violation)
+                    violation_obj.save()
+                
+                print(f"Tab violations recorded: {len(violations_list)} violations, {tab_deduction}% deduction")
+                
+            except json.JSONDecodeError:
+                print(f"Invalid tab violations data: {tab_violations}")
         
         # Process answers
         for question in questions:

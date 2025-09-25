@@ -129,19 +129,36 @@ class ProctoringViolation(models.Model):
         ('no_face', 'No Face Detected'),
         ('no_face_timeout', 'Extended No Face Detection'),
         ('camera_disabled', 'Camera Disabled'),
+        ('tab_switch', 'Tab Switching Detected'),
+        ('window_blur', 'Window Focus Lost'),
         ('other', 'Other Violation')
     ]
     
     attempt = models.ForeignKey(ExamAttempt, on_delete=models.CASCADE, related_name='violations')
     violation_type = models.CharField(max_length=20, choices=VIOLATION_TYPES)
     reason = models.TextField()
-    violation_data = models.JSONField(default=dict, blank=True)  # Store detailed violation information
+    violation_data = models.TextField(default='{}', blank=True, help_text='JSON data stored as text')  # Store detailed violation information as JSON string
     timestamp = models.DateTimeField(auto_now_add=True)
     is_exam_terminated = models.BooleanField(default=False)
     grade_deduction = models.DecimalField(max_digits=5, decimal_places=2, default=0, help_text="Percentage deduction from final grade")
     
     def __str__(self):
         return f"Violation: {self.get_violation_type_display()} - {self.attempt.exam.title} ({self.attempt.student.username})"
+    
+    def get_violation_data_dict(self):
+        """Parse violation_data JSON string and return as dictionary"""
+        if not self.violation_data:
+            return {}
+        try:
+            import json
+            return json.loads(self.violation_data)
+        except json.JSONDecodeError:
+            return {}
+    
+    def set_violation_data_dict(self, data_dict):
+        """Set violation_data from dictionary"""
+        import json
+        self.violation_data = json.dumps(data_dict)
     
     class Meta:
         ordering = ['-timestamp']
