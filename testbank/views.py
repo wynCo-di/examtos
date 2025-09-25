@@ -1,11 +1,13 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_http_methods
 from django.core.paginator import Paginator
-from .models import Question, Topic, BloomLevel, QuestionChoice
-from .forms import QuestionForm, TopicForm, BloomLevelForm
+from django.urls import reverse
+from .models import Question, Topic, BloomLevel, QuestionChoice, QuestionImport
+from .forms import QuestionForm, TopicForm, BloomLevelForm, QuestionImportForm
+from .services import process_import
 
 @login_required
 def question_list(request):
@@ -273,3 +275,223 @@ def delete_bloom_level(request, bloom_level_id):
         return redirect('testbank:bloom_level_list')
 
     return render(request, 'testbank/delete_bloom_level.html', {'bloom_level': bloom_level})
+
+@login_required
+def import_questions(request):
+    """Import questions from file"""
+    if request.method == 'POST':
+        form = QuestionImportForm(request.POST, request.FILES)
+        if form.is_valid():
+            import_session = form.save(commit=False)
+            import_session.created_by = request.user
+            
+            # Determine import type based on file extension
+            file_name = import_session.file.name.lower()
+            if file_name.endswith('.docx'):
+                import_session.import_type = 'word'
+            elif file_name.endswith('.pdf'):
+                import_session.import_type = 'pdf'
+            elif file_name.endswith('.xlsx'):
+                import_session.import_type = 'excel'
+            elif file_name.endswith('.csv'):
+                import_session.import_type = 'csv'
+            
+            import_session.save()
+            
+            # Process the import
+            try:
+                imported_count, failed_count = process_import(import_session)
+                
+                if imported_count > 0:
+                    messages.success(request, f'Successfully imported {imported_count} questions!')
+                    if failed_count > 0:
+                        messages.warning(request, f'{failed_count} questions failed to import. Check the import details for more information.')
+                else:
+                    messages.error(request, 'No questions were imported. Please check your file format and try again.')
+                    
+            except Exception as e:
+                messages.error(request, f'Import failed: {str(e)}')
+            
+            return redirect('testbank:import_detail', import_id=import_session.id)
+    else:
+        form = QuestionImportForm()
+    
+    return render(request, 'testbank/import_questions.html', {'form': form})
+
+@login_required
+def import_list(request):
+    """List all import sessions for the current user"""
+    imports = QuestionImport.objects.filter(created_by=request.user).order_by('-created_at')
+    
+    # Pagination
+    paginator = Paginator(imports, 10)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+    
+    return render(request, 'testbank/import_list.html', {'page_obj': page_obj})
+
+@login_required
+def import_detail(request, import_id):
+    """View details of a specific import session"""
+    import_session = get_object_or_404(QuestionImport, id=import_id, created_by=request.user)
+    
+    # Get questions that were imported in this session
+    imported_questions = Question.objects.filter(
+        created_by=request.user,
+        created_at__gte=import_session.created_at
+    ).order_by('-created_at')[:import_session.questions_imported]
+    
+    return render(request, 'testbank/import_detail.html', {
+        'import_session': import_session,
+        'imported_questions': imported_questions
+    })
+
+@login_required
+def import_template(request):
+    """Download template files for import"""
+    template_type = request.GET.get('type', 'excel')
+    
+    if template_type == 'excel':
+        return render(request, 'testbank/import_template.html', {
+            'template_type': 'excel',
+            'download_url': '/static/templates/question_import_template.csv'  # Using CSV for now
+        })
+    elif template_type == 'csv':
+        return render(request, 'testbank/import_template.html', {
+            'template_type': 'csv',
+            'download_url': '/static/templates/question_import_template.csv'
+        })
+    else:
+        return render(request, 'testbank/import_template.html', {
+            'template_type': 'word',
+            'instructions': True
+        })
+
+@login_required
+def download_template(request, template_type):
+    """Download specific template file"""
+    if template_type == 'csv':
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = 'attachment; filename="question_import_template.csv"'
+        
+        # Create CSV content
+        import csv
+        writer = csv.writer(response)
+        
+        # Write headers
+        headers = [
+            'question', 'type', 'topic', 'bloom_level', 'difficulty', 
+            'points', 'choice_a', 'choice_b', 'choice_c', 'choice_d', 
+            'correct_answer', 'tags'
+        ]
+        writer.writerow(headers)
+        
+        # Write example rows
+        examples = [
+            ['What is 2 + 2?', 'mcq', 'Mathematics', 'Remember', '1', '1.0', '3', '4', '5', '6', 'B', 'arithmetic,basic'],
+            ['Paris is the capital of France', 'tf', 'Geography', 'Remember', '1', '1.0', '', '', '', '', '', 'geography,capitals'],
+            ['Explain the process of photosynthesis', 'sa', 'Biology', 'Understand', '3', '2.0', '', '', '', '', '', 'biology,plants'],
+            ['Calculate the area of a circle with radius 5cm', 'la', 'Mathematics', 'Apply', '4', '3.0', '', '', '', '', '', 'geometry,calculation'],
+            ['Which programming language is known for its simplicity?', 'mcq', 'Computer Science', 'Remember', '2', '1.0', 'Java', 'Python', 'C++', 'JavaScript', 'B', 'programming,languages']
+        ]
+        
+        for example in examples:
+            writer.writerow(example)
+        
+        return response
+    
+    elif template_type == 'excel':
+        # For now, return CSV with Excel content type
+        response = HttpResponse(content_type='application/vnd.ms-excel')
+        response['Content-Disposition'] = 'attachment; filename="question_import_template.xlsx"'
+        
+        # Create CSV content (can be opened by Excel)
+        import csv
+        import io
+        
+        output = io.StringIO()
+        writer = csv.writer(output)
+        
+        # Write headers and examples (same as CSV)
+        headers = [
+            'question', 'type', 'topic', 'bloom_level', 'difficulty', 
+            'points', 'choice_a', 'choice_b', 'choice_c', 'choice_d', 
+            'correct_answer', 'tags'
+        ]
+        writer.writerow(headers)
+        
+        examples = [
+            ['What is 2 + 2?', 'mcq', 'Mathematics', 'Remember', '1', '1.0', '3', '4', '5', '6', 'B', 'arithmetic,basic'],
+            ['Paris is the capital of France', 'tf', 'Geography', 'Remember', '1', '1.0', '', '', '', '', '', 'geography,capitals'],
+            ['Explain the process of photosynthesis', 'sa', 'Biology', 'Understand', '3', '2.0', '', '', '', '', '', 'biology,plants'],
+            ['Calculate the area of a circle with radius 5cm', 'la', 'Mathematics', 'Apply', '4', '3.0', '', '', '', '', '', 'geometry,calculation'],
+            ['Which programming language is known for its simplicity?', 'mcq', 'Computer Science', 'Remember', '2', '1.0', 'Java', 'Python', 'C++', 'JavaScript', 'B', 'programming,languages']
+        ]
+        
+        for example in examples:
+            writer.writerow(example)
+        
+        response.write(output.getvalue())
+        return response
+    elif template_type == 'word':
+        # Return Word format template as text file
+        response = HttpResponse(content_type='text/plain')
+        response['Content-Disposition'] = 'attachment; filename="question_import_template_word.txt"'
+        
+        word_template = """
+EXAMTOS Question Import Template - Word Document Format
+
+Instructions:
+- Number your questions clearly (1., 2., 3., etc.)
+- For multiple choice, use A., B., C., D., etc.
+- Mark correct answers with * or ✓
+- Keep formatting simple and consistent
+
+Sample Questions:
+
+1. What is the capital of France?
+A. London
+B. Paris ✓
+C. Berlin
+D. Madrid
+
+2. Calculate 2 + 2.
+A. 3
+B. 4 *
+C. 5
+D. 6
+
+3. True or False: The sun is a star.
+
+4. Explain the process of photosynthesis in your own words.
+
+5. Which programming language is known for its simplicity and readability?
+A. C++
+B. Assembly
+C. Python ✓
+D. Machine Code
+
+6. The Earth is flat. (True/False)
+
+7. Describe three advantages of renewable energy sources.
+
+8. What is 5 × 7?
+A. 30
+B. 32
+C. 35 *
+D. 40
+
+Instructions for formatting:
+- Questions should be numbered consecutively
+- Multiple choice options should use letters (A, B, C, D, etc.)
+- Mark correct answers with asterisk (*) or checkmark (✓)
+- True/False questions should include "True/False" or "(T/F)" in the text
+- Short answer and long answer questions don't need answer choices
+- Keep each question on a separate line or paragraph
+"""
+        
+        response.write(word_template)
+        return response
+    
+    else:
+        return HttpResponse('Template not found', status=404)

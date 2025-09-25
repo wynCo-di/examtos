@@ -62,4 +62,42 @@ class QuestionChoice(models.Model):
         ordering = ['order', 'choice_letter']
         unique_together = ('question', 'choice_letter')
 
+class QuestionImport(models.Model):
+    """Model to track question import sessions"""
+    IMPORT_TYPES = [
+        ('word', 'Word Document (.docx)'),
+        ('pdf', 'PDF Document (.pdf)'),
+        ('excel', 'Excel File (.xlsx)'),
+        ('csv', 'CSV File (.csv)'),
+    ]
+    
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('processing', 'Processing'),
+        ('completed', 'Completed'),
+        ('failed', 'Failed'),
+    ]
+    
+    file = models.FileField(upload_to='question_imports/%Y/%m/%d/')
+    import_type = models.CharField(max_length=10, choices=IMPORT_TYPES)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    default_topic = models.ForeignKey(Topic, on_delete=models.SET_NULL, null=True, blank=True)
+    default_bloom_level = models.ForeignKey(BloomLevel, on_delete=models.SET_NULL, null=True, blank=True)
+    default_difficulty = models.IntegerField(choices=[(i, i) for i in range(1, 6)], default=3)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name='question_imports')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    # Import results
+    total_questions_found = models.IntegerField(default=0)
+    questions_imported = models.IntegerField(default=0)
+    questions_failed = models.IntegerField(default=0)
+    error_log = models.TextField(blank=True)
+    
+    def __str__(self):
+        return f"{self.file.name} - {self.get_status_display()}"
+    
+    class Meta:
+        ordering = ['-created_at']
+
 # Create your models here.

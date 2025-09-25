@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Question, Topic, BloomLevel, QuestionChoice
+from .models import Question, Topic, BloomLevel, QuestionChoice, QuestionImport
 
 @admin.register(BloomLevel)
 class BloomLevelAdmin(admin.ModelAdmin):
@@ -38,3 +38,11 @@ class QuestionChoiceAdmin(admin.ModelAdmin):
     list_filter = ('is_correct', 'question__question_type')
     search_fields = ('choice_text', 'question__text')
     ordering = ('question', 'order', 'choice_letter')
+
+@admin.register(QuestionImport)
+class QuestionImportAdmin(admin.ModelAdmin):
+    list_display = ('file', 'import_type', 'status', 'created_by', 'total_questions_found', 'questions_imported', 'questions_failed', 'created_at')
+    list_filter = ('import_type', 'status', 'created_at')
+    search_fields = ('file', 'created_by__username')
+    readonly_fields = ('created_at', 'updated_at', 'total_questions_found', 'questions_imported', 'questions_failed', 'error_log')
+    ordering = ('-created_at',)

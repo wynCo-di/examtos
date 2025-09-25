@@ -1,6 +1,6 @@
 from django import forms
 from django.forms import formset_factory
-from .models import Question, Topic, BloomLevel, QuestionChoice
+from .models import Question, Topic, BloomLevel, QuestionChoice, QuestionImport
 
 class QuestionForm(forms.ModelForm):
     class Meta:
@@ -72,3 +72,61 @@ class BloomLevelForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['description'].required = False
+
+class QuestionImportForm(forms.ModelForm):
+    """Form for importing questions from files"""
+    class Meta:
+        model = QuestionImport
+        fields = ['file', 'default_topic', 'default_bloom_level', 'default_difficulty']
+        widgets = {
+            'file': forms.FileInput(attrs={
+                'class': 'w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500',
+                'accept': '.docx,.pdf,.xlsx,.csv'
+            }),
+            'default_topic': forms.Select(attrs={
+                'class': 'w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+            }),
+            'default_bloom_level': forms.Select(attrs={
+                'class': 'w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+            }),
+            'default_difficulty': forms.Select(attrs={
+                'class': 'w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+            }),
+        }
+        labels = {
+            'file': 'Question File',
+            'default_topic': 'Default Topic (for questions without specified topic)',
+            'default_bloom_level': 'Default Bloom Level (for questions without specified level)',
+            'default_difficulty': 'Default Difficulty (for questions without specified difficulty)'
+        }
+        help_texts = {
+            'file': 'Supported formats: Word (.docx), PDF (.pdf), Excel (.xlsx), CSV (.csv)',
+            'default_topic': 'This topic will be assigned to questions that don\'t specify a topic',
+            'default_bloom_level': 'This bloom level will be assigned to questions that don\'t specify a level',
+            'default_difficulty': 'This difficulty level will be assigned to questions that don\'t specify difficulty'
+        }
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['default_topic'].queryset = Topic.objects.all()
+        self.fields['default_bloom_level'].queryset = BloomLevel.objects.all()
+        
+        # Make default fields required
+        self.fields['default_topic'].required = True
+        self.fields['default_bloom_level'].required = True
+        self.fields['default_difficulty'].required = True
+    
+    def clean_file(self):
+        file = self.cleaned_data.get('file')
+        if file:
+            # Check file size (max 10MB)
+            if file.size > 10 * 1024 * 1024:
+                raise forms.ValidationError('File size cannot exceed 10MB.')
+            
+            # Check file extension
+            allowed_extensions = ['.docx', '.pdf', '.xlsx', '.csv']
+            file_name = file.name.lower()
+            if not any(file_name.endswith(ext) for ext in allowed_extensions):
+                raise forms.ValidationError('Unsupported file format. Please upload .docx, .pdf, .xlsx, or .csv files.')
+        
+        return file

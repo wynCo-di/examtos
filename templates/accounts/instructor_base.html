@@ -1,8 +1,8 @@
 {% extends 'dashboard_base.html' %}
 
-{% block title %}Instructor Dashboard - EXAMTOS{% endblock %}
+{% block title %}Instructor Dashboard - EXAMTOS{% endblock title %}
 
-{% block sidebar_title %}Instructor Portal{% endblock %}
+{% block sidebar_title %}Instructor Portal{% endblock sidebar_title %}
 
 {% block sidebar_nav %}
 <div class="sidebar-nav-section">
@@ -140,10 +140,10 @@
         <span class="sidebar-nav-text">Settings</span>
     </a>
 </div>
-{% endblock %}
+{% endblock sidebar_nav %}
 
 {% block dashboard_content %}
 {% block instructor_content %}
 <!-- Instructor content will be defined in child templates -->
-{% endblock %}
-{% endblock %}
+{% endblock instructor_content %}
+{% endblock dashboard_content %}

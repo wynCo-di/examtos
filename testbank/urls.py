@@ -9,6 +9,13 @@ urlpatterns = [
     path('questions/create/', views.create_question, name='create_question'),
     path('questions/<int:question_id>/', views.question_detail, name='question_detail'),
     path('questions/<int:question_id>/edit/', views.edit_question, name='edit_question'),
+    
+    # Import URLs
+    path('import/', views.import_questions, name='import_questions'),
+    path('import/list/', views.import_list, name='import_list'),
+    path('import/<int:import_id>/', views.import_detail, name='import_detail'),
+    path('import/template/', views.import_template, name='import_template'),
+    path('import/download/<str:template_type>/', views.download_template, name='download_template'),
 
     # Topic URLs
     path('topics/', views.topic_list, name='topic_list'),
