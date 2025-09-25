@@ -261,7 +261,7 @@
 
                         <div class="space-y-3">
                             {% if question.question_type == 'mcq' %}
-                                {% if question.choices.all %}
+                                {% if question.choices.exists %}
                                     <!-- Multiple Choice with actual choices -->
                                     <div>
                                         <label class="block font-medium mb-3 text-gray-700">Select your answer:</label>

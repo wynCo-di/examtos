@@ -583,7 +583,7 @@ def take_exam(request, attempt_id):
         return render(request, 'exams/exam_submitted.html')
     
     # Get questions for this exam from the exam_questions relationship
-    exam_questions = attempt.exam.exam_questions.select_related('question').order_by('order')
+    exam_questions = attempt.exam.exam_questions.select_related('question__topic', 'question__bloom_level').prefetch_related('question__choices').order_by('order')
     questions = [eq.question for eq in exam_questions]
     
     # If no questions found
@@ -672,7 +672,10 @@ def take_exam(request, attempt_id):
             except json.JSONDecodeError:
                 print(f"Invalid tab violations data: {tab_violations}")
         
-        # Process answers
+        # Process answers and auto-grade MCQ/T&F questions
+        total_auto_points = 0
+        earned_auto_points = 0
+        
         for question in questions:
             answer_key = f'question_{question.id}'
             if answer_key in request.POST:
@@ -686,11 +689,82 @@ def take_exam(request, attempt_id):
                 )
                 if not created:
                     attempt_item.answer_text = answer_text
-                    attempt_item.save()
+                
+                # Auto-grade MCQ questions
+                if question.question_type == 'mcq':
+                    correct_choice = question.choices.filter(is_correct=True).first()
+                    if correct_choice and answer_text == correct_choice.choice_text:
+                        attempt_item.is_correct = True
+                        attempt_item.points_awarded = question.points
+                        attempt_item.instructor_notes = f"✅ Correct! The answer is {correct_choice.choice_letter}. {correct_choice.choice_text}"
+                        earned_auto_points += float(question.points)
+                    else:
+                        attempt_item.is_correct = False
+                        attempt_item.points_awarded = 0
+                        correct_answer = f"{correct_choice.choice_letter}. {correct_choice.choice_text}" if correct_choice else "No correct answer found"
+                        attempt_item.instructor_notes = f"❌ Incorrect. The correct answer is {correct_answer}"
+                    total_auto_points += float(question.points)
+                
+                # Auto-grade True/False questions
+                elif question.question_type == 'tf':
+                    # Get correct answer from question tags (stored as "answer:True" or "answer:False")
+                    correct_answer = None
+                    if question.tags:
+                        for tag in question.tags.split(','):
+                            if tag.strip().startswith('answer:'):
+                                correct_answer = tag.strip().split('answer:')[1] == 'True'
+                                break
+                    
+                    if correct_answer is not None:
+                        student_answer = answer_text == 'True'
+                        if student_answer == correct_answer:
+                            attempt_item.is_correct = True
+                            attempt_item.points_awarded = question.points
+                            attempt_item.instructor_notes = f"✅ Correct! The answer is {correct_answer}."
+                            earned_auto_points += float(question.points)
+                        else:
+                            attempt_item.is_correct = False
+                            attempt_item.points_awarded = 0
+                            attempt_item.instructor_notes = f"❌ Incorrect. The correct answer is {correct_answer}."
+                        total_auto_points += float(question.points)
+                    else:
+                        # If no correct answer found in tags, leave for instructor review
+                        attempt_item.instructor_notes = "Under instructor review - no auto-grading available"
+                
+                # Short Answer and Long Answer questions need instructor review
+                elif question.question_type in ['sa', 'la']:
+                    attempt_item.instructor_notes = "Under instructor review"
+                
+                attempt_item.save()
         
         # Mark as submitted
         attempt.is_submitted = True
         attempt.completed_at = timezone.now()
+        
+        # Calculate preliminary score for auto-graded questions
+        # Check if all questions are auto-gradable (MCQ/T&F)
+        all_questions_auto_gradable = all(
+            q.question_type in ['mcq', 'tf'] for q in questions
+        )
+        
+        if all_questions_auto_gradable and total_auto_points > 0:
+            # All questions are auto-gradable, set final score
+            preliminary_score = (earned_auto_points / total_auto_points) * 100
+            
+            # Apply violation deductions
+            final_score = max(0, preliminary_score - total_violation_deduction)
+            attempt.score = round(final_score, 2)
+            attempt.is_graded = True  # Mark as fully graded since all questions are auto-gradable
+        elif total_auto_points > 0:
+            # Partial auto-grading - some questions need instructor review
+            # Set preliminary score for auto-graded portion
+            auto_score_percentage = (earned_auto_points / total_auto_points) * 100 if total_auto_points > 0 else 0
+            attempt.score = None  # Will be calculated after instructor grades remaining questions
+            attempt.is_graded = False  # Still needs instructor review
+        else:
+            # No auto-gradable questions - all need instructor review
+            attempt.score = None
+            attempt.is_graded = False
         
         # Add proctoring violation info to attempt if present
         if violation_instance:
@@ -711,7 +785,14 @@ def take_exam(request, attempt_id):
         if force_terminated:
             messages.warning(request, 'Exam was terminated due to proctoring violation and has been automatically submitted.')
         else:
-            messages.success(request, 'Exam submitted successfully!')
+            if all_questions_auto_gradable:
+                messages.success(request, f'Exam submitted successfully! Your score: {attempt.score}%')
+            elif total_auto_points > 0:
+                auto_graded_count = sum(1 for q in questions if q.question_type in ['mcq', 'tf'])
+                review_count = len(questions) - auto_graded_count
+                messages.success(request, f'Exam submitted successfully! {auto_graded_count} questions auto-graded, {review_count} questions under instructor review.')
+            else:
+                messages.success(request, 'Exam submitted successfully! All answers are under instructor review.')
         
         return redirect('exams:exam_results', attempt_id=attempt.id)
     
@@ -940,6 +1021,43 @@ def list_exam_tokens(request):
     exam_tokens.sort(key=lambda x: x[0].created_at, reverse=True)
 
     return render(request, 'exams/token_list.html', {
+        'exam_tokens': exam_tokens,
+        'now': timezone.now()
+    })
+
+@login_required
+def student_my_tokens(request):
+    """Display list of exam tokens for the current student"""
+    from django.utils import timezone
+    from collections import defaultdict
+
+    # Ensure only students can access this view
+    if request.user.role != 'student':
+        messages.error(request, 'Access denied. This page is for students only.')
+        return redirect('accounts:dashboard')
+
+    # Get tokens for the current student
+    tokens = ExamToken.objects.filter(
+        student=request.user
+    ).select_related('exam', 'exam__created_by').order_by('exam__title', '-created_at')
+
+    # Group tokens by exam
+    grouped_tokens = defaultdict(list)
+    for token in tokens:
+        grouped_tokens[token.exam].append(token)
+
+    # Sort each group's tokens by created_at descending (most recent first)
+    # and convert to list of tuples for template
+    exam_tokens = []
+    for exam, tokens_list in grouped_tokens.items():
+        # Sort tokens within each exam group by creation date (newest first)
+        sorted_tokens = sorted(tokens_list, key=lambda t: t.created_at, reverse=True)
+        exam_tokens.append((exam, sorted_tokens))
+
+    # Sort exam groups by exam creation date (newest exams first)
+    exam_tokens.sort(key=lambda x: x[0].created_at, reverse=True)
+
+    return render(request, 'exams/student_my_tokens.html', {
         'exam_tokens': exam_tokens,
         'now': timezone.now()
     })
