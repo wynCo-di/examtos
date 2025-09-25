@@ -33,6 +33,8 @@ urlpatterns = [
     path('analytics/', views.analytics_dashboard, name='analytics_dashboard'),
     path('reports/generate/', views.generate_report, name='generate_report'),
     path('reports/download/<str:report_type>/', views.download_report, name='download_report'),
+    # Print/Export functionality
+    path('print/<int:exam_id>/', views.print_exam_pdf, name='print_exam_pdf'),
     # Person Detection API
     path('api/detect-person/', detect_person_api, name='detect_person_api'),
 ]

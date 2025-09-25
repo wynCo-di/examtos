@@ -1419,3 +1419,216 @@ def download_report(request, report_type):
     response['Content-Disposition'] = f'attachment; filename="examtos_report_{report_type}_{timezone.now().strftime("%Y%m%d_%H%M%S")}.pdf"'
     
     return response
+
+@login_required
+def print_exam_pdf(request, exam_id):
+    """Generate a printable PDF questionnaire for an exam"""
+    # Get the exam and verify it belongs to this instructor
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    
+    # Import ReportLab components
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.lib.pagesizes import letter, A4
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_JUSTIFY
+    from io import BytesIO
+    
+    # Create a BytesIO buffer to receive PDF data
+    buffer = BytesIO()
+    
+    # Create the PDF object with margins
+    doc = SimpleDocTemplate(
+        buffer, 
+        pagesize=letter,
+        rightMargin=72, leftMargin=72,
+        topMargin=72, bottomMargin=18
+    )
+    styles = getSampleStyleSheet()
+    story = []
+    
+    # Custom styles
+    title_style = ParagraphStyle(
+        'ExamTitle',
+        parent=styles['Heading1'],
+        fontSize=18,
+        spaceAfter=20,
+        alignment=TA_CENTER,
+        textColor=colors.black,
+        fontName='Helvetica-Bold'
+    )
+    
+    subtitle_style = ParagraphStyle(
+        'ExamSubtitle',
+        parent=styles['Normal'],
+        fontSize=12,
+        spaceAfter=15,
+        alignment=TA_CENTER,
+        textColor=colors.grey
+    )
+    
+    question_style = ParagraphStyle(
+        'QuestionStyle',
+        parent=styles['Normal'],
+        fontSize=11,
+        spaceAfter=10,
+        spaceBefore=15,
+        leftIndent=0,
+        fontName='Helvetica-Bold'
+    )
+    
+    question_text_style = ParagraphStyle(
+        'QuestionTextStyle',
+        parent=styles['Normal'],
+        fontSize=10,
+        spaceAfter=15,
+        leftIndent=0,
+        alignment=TA_JUSTIFY
+    )
+    
+    choice_style = ParagraphStyle(
+        'ChoiceStyle',
+        parent=styles['Normal'],
+        fontSize=10,
+        spaceAfter=5,
+        leftIndent=20
+    )
+    
+    # Header Section
+    story.append(Paragraph(exam.title.upper(), title_style))
+    
+    if exam.description:
+        story.append(Paragraph(exam.description, subtitle_style))
+    
+    # Exam Information Table
+    exam_info_data = [
+        ['Course:', exam.template.name if exam.template else 'N/A'],
+        ['Duration:', f"{exam.duration_minutes} minutes"],
+        ['Date:', '_' * 20],
+        ['Student Name:', '_' * 30],
+        ['Student ID:', '_' * 20]
+    ]
+    
+    exam_info_table = Table(exam_info_data, colWidths=[1.5*inch, 4*inch])
+    exam_info_table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('ALIGN', (0, 0), (0, -1), 'RIGHT'),
+        ('ALIGN', (1, 0), (1, -1), 'LEFT'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('RIGHTPADDING', (0, 0), (0, -1), 10),
+        ('LEFTPADDING', (1, 0), (1, -1), 10),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+    ]))
+    
+    story.append(exam_info_table)
+    story.append(Spacer(1, 24))
+    
+    # Instructions Section
+    instructions_style = ParagraphStyle(
+        'Instructions',
+        parent=styles['Normal'],
+        fontSize=10,
+        spaceAfter=20,
+        leftIndent=0,
+        alignment=TA_JUSTIFY
+    )
+    
+    instructions_text = '''
+    <b>INSTRUCTIONS:</b><br/>
+    1. Read each question carefully before answering.<br/>
+    2. For multiple choice questions, select the best answer.<br/>
+    3. Write your answers clearly and legibly.<br/>
+    4. Use the space provided for each answer.<br/>
+    5. If you need more space, use the back of the page and indicate clearly.<br/>
+    6. Check your answers before submitting.<br/>
+    '''
+    
+    story.append(Paragraph(instructions_text, instructions_style))
+    story.append(Spacer(1, 12))
+    
+    # Divider line
+    line_style = ParagraphStyle(
+        'LineStyle',
+        parent=styles['Normal'],
+        fontSize=10,
+        spaceAfter=15,
+        alignment=TA_CENTER
+    )
+    story.append(Paragraph('_' * 80, line_style))
+    
+    # Get questions for this exam
+    exam_questions = exam.exam_questions.select_related('question').order_by('order')
+    
+    if not exam_questions.exists():
+        story.append(Paragraph("No questions available for this exam.", styles['Normal']))
+    else:
+        for idx, exam_question in enumerate(exam_questions, 1):
+            question = exam_question.question
+            
+            # Question header with number and points
+            question_header = f"Question {idx}: ({question.points} point{'s' if question.points != 1 else ''})"
+            story.append(Paragraph(question_header, question_style))
+            
+            # Question text
+            story.append(Paragraph(question.text, question_text_style))
+            
+            # Handle different question types
+            if question.question_type == 'mcq':
+                # Multiple choice options
+                choices = question.choices.all()
+                if choices:
+                    for choice in choices:
+                        choice_text = f"({choice.choice_letter}) {choice.choice_text}"
+                        story.append(Paragraph(choice_text, choice_style))
+                
+                # Answer space for MCQ
+                story.append(Spacer(1, 10))
+                answer_text = "<b>Answer:</b> ___________"
+                story.append(Paragraph(answer_text, choice_style))
+                
+            elif question.question_type == 'tf':
+                # True/False options
+                story.append(Paragraph("(A) True", choice_style))
+                story.append(Paragraph("(B) False", choice_style))
+                story.append(Spacer(1, 10))
+                answer_text = "<b>Answer:</b> ___________"
+                story.append(Paragraph(answer_text, choice_style))
+                
+            elif question.question_type in ['sa', 'la']:
+                # Short Answer or Long Answer - provide answer space
+                story.append(Spacer(1, 10))
+                story.append(Paragraph("<b>Answer:</b>", choice_style))
+                
+                # Add answer lines based on question type
+                lines_count = 3 if question.question_type == 'sa' else 8
+                for i in range(lines_count):
+                    story.append(Spacer(1, 8))
+                    story.append(Paragraph('_' * 70, choice_style))
+            
+            # Add spacing between questions
+            story.append(Spacer(1, 20))
+            
+            # Add page break after every 3-4 questions (depending on length)
+            if idx % 4 == 0 and idx < len(exam_questions):
+                story.append(PageBreak())
+    
+    # Build PDF
+    doc.build(story)
+    
+    # Get the value of the BytesIO buffer and write it to the response
+    pdf = buffer.getvalue()
+    buffer.close()
+    
+    # Create response
+    response = HttpResponse(pdf, content_type='application/pdf')
+    
+    # Sanitize filename
+    safe_title = "".join(c for c in exam.title if c.isalnum() or c in (' ', '-', '_')).rstrip()
+    safe_title = safe_title.replace(' ', '_')
+    
+    response['Content-Disposition'] = f'attachment; filename="{safe_title}_Questionnaire_{timezone.now().strftime("%Y%m%d")}.pdf"'
+    
+    return response

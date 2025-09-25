@@ -9,11 +9,20 @@ from .forms import TestTemplateForm, SpecificationCellForm
 
 @login_required
 def template_list(request):
+    # Get view mode from query parameters, default to 'cards'
+    view_mode = request.GET.get('view', 'cards')
+    
     templates = TestTemplate.objects.filter(created_by=request.user).order_by('-created_at')
     paginator = Paginator(templates, 6)  # Show 6 templates per page
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
-    return render(request, 'testspecs/template_list.html', {'page_obj': page_obj})
+    
+    context = {
+        'page_obj': page_obj,
+        'view_mode': view_mode
+    }
+    
+    return render(request, 'testspecs/template_list.html', context)
 
 @login_required
 def create_template(request):
@@ -190,3 +199,47 @@ def delete_specification_cell(request, template_id, cell_id):
         'template': template,
         'cell': cell
     })
+
+@login_required
+def delete_template(request, template_id):
+    """Delete a test template and all its related data"""
+    template = get_object_or_404(TestTemplate, id=template_id, created_by=request.user)
+    
+    if request.method == 'POST':
+        # Check if there are any exams using this template
+        from exams.models import Exam
+        exams_using_template = Exam.objects.filter(template=template)
+        
+        if exams_using_template.exists():
+            exam_titles = [exam.title for exam in exams_using_template[:3]]  # Show first 3
+            exam_list = ', '.join(exam_titles)
+            if exams_using_template.count() > 3:
+                exam_list += f' and {exams_using_template.count() - 3} more'
+            
+            messages.error(
+                request, 
+                f'Cannot delete template "{template.name}" - it is being used by exams: {exam_list}. '
+                f'Please delete the associated exams first.'
+            )
+            return redirect('testspecs:template_list')
+        
+        # Get template name before deletion for success message
+        template_name = template.name
+        
+        # Delete the template (cascade will delete specification cells)
+        template.delete()
+        
+        messages.success(request, f'Template "{template_name}" deleted successfully!')
+        return redirect('testspecs:template_list')
+    
+    # For GET request, show confirmation page
+    from exams.models import Exam
+    exams_using_template = Exam.objects.filter(template=template)
+    
+    context = {
+        'template': template,
+        'exams_using_template': exams_using_template,
+        'can_delete': not exams_using_template.exists()
+    }
+    
+    return render(request, 'testspecs/delete_template.html', context)
