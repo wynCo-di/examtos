@@ -14,7 +14,7 @@
         {% endfor %}
     {% endif %}
     
-    <form method="post">
+    <form method="post" id="question-form">
         {% csrf_token %}
         
         <div class="mb-4">
@@ -77,10 +77,210 @@
             {% endif %}
         </div>
         
+        <!-- Multiple Choice Options (only shown for MCQ) -->
+        <div id="mcq-options" class="mb-6 {% if question.question_type != 'mcq' %}hidden{% endif %}">
+            <h3 class="text-lg font-semibold mb-3">Multiple Choice Options</h3>
+            <div id="choices-container">
+                {% if choices %}
+                    {% for choice in choices %}
+                    <div class="choice-row flex items-center mb-3 p-3 border border-gray-200 rounded">
+                        <div class="flex items-center mr-4">
+                            <input type="radio" name="correct_answer" value="{{ forloop.counter0 }}" 
+                                   class="correct-answer-radio w-4 h-4 text-blue-600" 
+                                   {% if choice.is_correct %}checked{% endif %}>
+                            <span class="ml-2 font-medium">Correct</span>
+                        </div>
+                        <div class="flex items-center mr-4">
+                            <input type="text" name="choice_letter_{{ forloop.counter0 }}" 
+                                   value="{{ choice.choice_letter }}" 
+                                   class="w-12 p-2 border border-gray-300 rounded text-center font-bold" 
+                                   maxlength="1" required>
+                        </div>
+                        <div class="flex-1 mr-4">
+                            <textarea name="choice_text_{{ forloop.counter0 }}" 
+                                      class="w-full p-2 border border-gray-300 rounded" 
+                                      rows="2" required>{{ choice.choice_text }}</textarea>
+                        </div>
+                        <div>
+                            <button type="button" class="remove-choice bg-red-500 hover:bg-red-600 text-white p-2 rounded">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <!-- Default choices A, B, C, D -->
+                    <div class="choice-row flex items-center mb-3 p-3 border border-gray-200 rounded">
+                        <div class="flex items-center mr-4">
+                            <input type="radio" name="correct_answer" value="0" class="correct-answer-radio w-4 h-4 text-blue-600">
+                            <span class="ml-2 font-medium">Correct</span>
+                        </div>
+                        <div class="flex items-center mr-4">
+                            <input type="text" name="choice_letter_0" value="A" class="w-12 p-2 border border-gray-300 rounded text-center font-bold" maxlength="1" required>
+                        </div>
+                        <div class="flex-1 mr-4">
+                            <textarea name="choice_text_0" class="w-full p-2 border border-gray-300 rounded" rows="2" placeholder="Enter choice A text..."></textarea>
+                        </div>
+                        <div>
+                            <button type="button" class="remove-choice bg-red-500 hover:bg-red-600 text-white p-2 rounded">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="choice-row flex items-center mb-3 p-3 border border-gray-200 rounded">
+                        <div class="flex items-center mr-4">
+                            <input type="radio" name="correct_answer" value="1" class="correct-answer-radio w-4 h-4 text-blue-600">
+                            <span class="ml-2 font-medium">Correct</span>
+                        </div>
+                        <div class="flex items-center mr-4">
+                            <input type="text" name="choice_letter_1" value="B" class="w-12 p-2 border border-gray-300 rounded text-center font-bold" maxlength="1" required>
+                        </div>
+                        <div class="flex-1 mr-4">
+                            <textarea name="choice_text_1" class="w-full p-2 border border-gray-300 rounded" rows="2" placeholder="Enter choice B text..."></textarea>
+                        </div>
+                        <div>
+                            <button type="button" class="remove-choice bg-red-500 hover:bg-red-600 text-white p-2 rounded">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="choice-row flex items-center mb-3 p-3 border border-gray-200 rounded">
+                        <div class="flex items-center mr-4">
+                            <input type="radio" name="correct_answer" value="2" class="correct-answer-radio w-4 h-4 text-blue-600">
+                            <span class="ml-2 font-medium">Correct</span>
+                        </div>
+                        <div class="flex items-center mr-4">
+                            <input type="text" name="choice_letter_2" value="C" class="w-12 p-2 border border-gray-300 rounded text-center font-bold" maxlength="1" required>
+                        </div>
+                        <div class="flex-1 mr-4">
+                            <textarea name="choice_text_2" class="w-full p-2 border border-gray-300 rounded" rows="2" placeholder="Enter choice C text..."></textarea>
+                        </div>
+                        <div>
+                            <button type="button" class="remove-choice bg-red-500 hover:bg-red-600 text-white p-2 rounded">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="choice-row flex items-center mb-3 p-3 border border-gray-200 rounded">
+                        <div class="flex items-center mr-4">
+                            <input type="radio" name="correct_answer" value="3" class="correct-answer-radio w-4 h-4 text-blue-600">
+                            <span class="ml-2 font-medium">Correct</span>
+                        </div>
+                        <div class="flex items-center mr-4">
+                            <input type="text" name="choice_letter_3" value="D" class="w-12 p-2 border border-gray-300 rounded text-center font-bold" maxlength="1" required>
+                        </div>
+                        <div class="flex-1 mr-4">
+                            <textarea name="choice_text_3" class="w-full p-2 border border-gray-300 rounded" rows="2" placeholder="Enter choice D text..."></textarea>
+                        </div>
+                        <div>
+                            <button type="button" class="remove-choice bg-red-500 hover:bg-red-600 text-white p-2 rounded">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+            <button type="button" id="add-choice" class="mt-2 bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+                Add Choice
+            </button>
+        </div>
+        
         <div class="flex justify-end space-x-3">
             <a href="{% url 'testbank:question_detail' question.id %}" class="bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded">Cancel</a>
             <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded">Update Question</button>
         </div>
     </form>
 </div>
+
+<script>
+// Show/hide MCQ options based on question type
+document.addEventListener('DOMContentLoaded', function() {
+    // Wait a bit for Alpine.js to initialize
+    setTimeout(function() {
+        const questionTypeSelect = document.getElementById('question-type-select');
+        const mcqOptions = document.getElementById('mcq-options');
+        
+        if (!questionTypeSelect || !mcqOptions) {
+            console.error('Required elements not found');
+            return;
+        }
+        
+        function toggleMcqOptions() {
+            if (questionTypeSelect.value === 'mcq') {
+                mcqOptions.classList.remove('hidden');
+            } else {
+                mcqOptions.classList.add('hidden');
+            }
+        }
+        
+        // Set initial state
+        toggleMcqOptions();
+        
+        questionTypeSelect.addEventListener('change', toggleMcqOptions);
+        
+        // Add choice button
+        const addChoiceButton = document.getElementById('add-choice');
+        if (addChoiceButton) {
+            addChoiceButton.addEventListener('click', function() {
+                const container = document.getElementById('choices-container');
+                if (!container) {
+                    console.error('Choices container not found');
+                    return;
+                }
+                
+                const choiceCount = container.querySelectorAll('.choice-row').length;
+                const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+                const letter = letters[choiceCount] || 'X';
+                
+                const choiceRow = document.createElement('div');
+                choiceRow.className = 'choice-row flex items-center mb-3 p-3 border border-gray-200 rounded';
+                choiceRow.innerHTML = `
+                    <div class="flex items-center mr-4">
+                        <input type="radio" name="correct_answer" value="${choiceCount}" class="correct-answer-radio w-4 h-4 text-blue-600">
+                        <span class="ml-2 font-medium">Correct</span>
+                    </div>
+                    <div class="flex items-center mr-4">
+                        <input type="text" name="choice_letter_${choiceCount}" value="${letter}" class="w-12 p-2 border border-gray-300 rounded text-center font-bold" maxlength="1" required>
+                    </div>
+                    <div class="flex-1 mr-4">
+                        <textarea name="choice_text_${choiceCount}" class="w-full p-2 border border-gray-300 rounded" rows="2" placeholder="Enter choice ${letter} text..."></textarea>
+                    </div>
+                    <div>
+                        <button type="button" class="remove-choice bg-red-500 hover:bg-red-600 text-white p-2 rounded">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+                
+                container.appendChild(choiceRow);
+            });
+        }
+        
+        // Remove choice buttons - Using event delegation for dynamically added buttons
+        const choicesContainer = document.getElementById('choices-container');
+        if (choicesContainer) {
+            choicesContainer.addEventListener('click', function(e) {
+                if (e.target.closest('.remove-choice')) {
+                    e.target.closest('.choice-row').remove();
+                }
+            });
+        }
+    }, 100); // Small delay to ensure Alpine.js is initialized
+});
+</script>
 {% endblock %}

@@ -3,10 +3,10 @@
 {% block title %}Bloom Levels - EXAMTOS{% endblock %}
 
 {% block dashboard_content %}
-<div class="bg-white rounded-lg shadow-md p-6">
+<div class="bg-white rounded-lg shadow-md p-6 border border-accent-orange/30">
     <div class="flex justify-between items-center mb-6">
-        <h1 class="text-2xl font-bold">Bloom's Taxonomy Levels</h1>
-        <a href="{% url 'testbank:create_bloom_level' %}" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded">
+        <h1 class="text-2xl font-bold text-primary">Bloom's Taxonomy Levels</h1>
+        <a href="{% url 'testbank:create_bloom_level' %}" class="bg-accent-orange hover:bg-accent-red text-primary py-2 px-4 rounded-lg font-medium transition duration-300 flex items-center">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
             </svg>
@@ -22,45 +22,45 @@
         {% endfor %}
     {% endif %}
     
-    <div class="mb-4">
-        <input type="text" placeholder="Search bloom levels..." class="w-full p-2 border border-gray-300 rounded" id="search-bloom-levels">
+    <div class="mb-6">
+        <input type="text" placeholder="Search bloom levels..." class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-orange focus:border-accent-orange" id="search-bloom-levels">
     </div>
     
-    <div class="overflow-x-auto">
-        <table class="min-w-full bg-white border border-gray-300">
+    <div class="overflow-x-auto rounded-lg border border-gray-200">
+        <table class="min-w-full bg-white">
             <thead>
-                <tr class="bg-gray-100">
-                    <th class="py-2 px-4 border-b text-left">Level</th>
-                    <th class="py-2 px-4 border-b text-left">Name</th>
-                    <th class="py-2 px-4 border-b text-left">Description</th>
-                    <th class="py-2 px-4 border-b text-left">Questions</th>
-                    <th class="py-2 px-4 border-b text-left">Actions</th>
+                <tr class="bg-light-beige">
+                    <th class="py-3 px-4 border-b text-left text-primary font-semibold">Level</th>
+                    <th class="py-3 px-4 border-b text-left text-primary font-semibold">Name</th>
+                    <th class="py-3 px-4 border-b text-left text-primary font-semibold">Description</th>
+                    <th class="py-3 px-4 border-b text-left text-primary font-semibold">Questions</th>
+                    <th class="py-3 px-4 border-b text-left text-primary font-semibold">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for bloom_level in page_obj %}
-                <tr class="border-b hover:bg-gray-50">
-                    <td class="py-2 px-4">
-                        <span class="bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-sm font-medium">
+                <tr class="border-b hover:bg-light-beige/50 transition duration-150">
+                    <td class="py-3 px-4">
+                        <span class="bg-accent-orange/10 text-accent-orange px-3 py-1 rounded-full text-sm font-medium">
                             {{ forloop.counter }}
                         </span>
                     </td>
-                    <td class="py-2 px-4 font-medium">{{ bloom_level.name }}</td>
-                    <td class="py-2 px-4 text-gray-600">{{ bloom_level.description|truncatewords:15|default:"No description" }}</td>
-                    <td class="py-2 px-4">
-                        <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-sm">
+                    <td class="py-3 px-4 font-medium text-primary">{{ bloom_level.name }}</td>
+                    <td class="py-3 px-4 text-gray-600">{{ bloom_level.description|truncatewords:15|default:"No description" }}</td>
+                    <td class="py-3 px-4">
+                        <span class="bg-accent-orange/10 text-accent-orange px-3 py-1 rounded-full text-sm">
                             {{ bloom_level.questions.count }}
                         </span>
                     </td>
-                    <td class="py-2 px-4">
-                        <div class="flex space-x-2">
-                            <a href="{% url 'testbank:edit_bloom_level' bloom_level.id %}" class="text-blue-500 hover:text-blue-700 text-sm">
+                    <td class="py-3 px-4">
+                        <div class="flex space-x-3">
+                            <a href="{% url 'testbank:edit_bloom_level' bloom_level.id %}" class="text-accent-orange hover:text-accent-red text-sm font-medium flex items-center">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                 </svg>
                                 Edit
                             </a>
-                            <a href="{% url 'testbank:delete_bloom_level' bloom_level.id %}" class="text-red-500 hover:text-red-700 text-sm">
+                            <a href="{% url 'testbank:delete_bloom_level' bloom_level.id %}" class="text-accent-red hover:text-accent-orange text-sm font-medium flex items-center">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                 </svg>
@@ -71,13 +71,18 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="5" class="py-8 px-4 text-center text-gray-500">
+                    <td colspan="5" class="py-12 px-4 text-center text-gray-500">
                         <div class="flex flex-col items-center">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-gray-300 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-gray-300 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            <p>No bloom levels found.</p>
-                            <a href="{% url 'testbank:create_bloom_level' %}" class="text-blue-500 hover:text-blue-700 mt-2">Create your first bloom level</a>
+                            <p class="text-lg mb-2">No bloom levels found.</p>
+                            <a href="{% url 'testbank:create_bloom_level' %}" class="text-accent-orange hover:text-accent-red font-medium mt-2 flex items-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                </svg>
+                                Create your first bloom level
+                            </a>
                         </div>
                     </td>
                 </tr>
@@ -91,47 +96,47 @@
     <div class="mt-6 flex justify-center">
         <nav class="flex space-x-2">
             {% if page_obj.has_previous %}
-                <a href="?page=1" class="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">First</a>
-                <a href="?page={{ page_obj.previous_page_number }}" class="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">Previous</a>
+                <a href="?page=1" class="px-4 py-2 text-sm text-accent-orange hover:text-accent-red rounded-lg transition duration-300">First</a>
+                <a href="?page={{ page_obj.previous_page_number }}" class="px-4 py-2 text-sm text-accent-orange hover:text-accent-red rounded-lg transition duration-300">Previous</a>
             {% endif %}
             
-            <span class="px-3 py-2 text-sm text-gray-700">
+            <span class="px-4 py-2 text-sm text-primary bg-light-beige rounded-lg font-medium">
                 Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
             </span>
             
             {% if page_obj.has_next %}
-                <a href="?page={{ page_obj.next_page_number }}" class="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">Next</a>
-                <a href="?page={{ page_obj.paginator.num_pages }}" class="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">Last</a>
+                <a href="?page={{ page_obj.next_page_number }}" class="px-4 py-2 text-sm text-accent-orange hover:text-accent-red rounded-lg transition duration-300">Next</a>
+                <a href="?page={{ page_obj.paginator.num_pages }}" class="px-4 py-2 text-sm text-accent-orange hover:text-accent-red rounded-lg transition duration-300">Last</a>
             {% endif %}
         </nav>
     </div>
     {% endif %}
     
     <!-- Bloom's Taxonomy Information -->
-    <div class="mt-8 p-4 bg-blue-50 rounded-lg">
-        <h3 class="font-medium text-blue-700 mb-2">About Bloom's Taxonomy</h3>
-        <p class="text-sm text-blue-600 mb-2">
+    <div class="mt-8 p-4 bg-light-beige/30 rounded-lg border border-accent-orange/20">
+        <h3 class="font-medium text-primary mb-3">About Bloom's Taxonomy</h3>
+        <p class="text-sm text-gray-600 mb-3">
             Bloom's Taxonomy is a framework for categorizing educational goals and learning objectives. 
             The traditional levels are:
         </p>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 text-sm">
-            <div class="bg-white p-2 rounded border">
-                <strong>Remember:</strong> Recall facts and basic concepts
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+            <div class="bg-white p-3 rounded-lg border border-gray-200 shadow-sm">
+                <strong class="text-accent-orange">Remember:</strong> Recall facts and basic concepts
             </div>
-            <div class="bg-white p-2 rounded border">
-                <strong>Understand:</strong> Explain ideas or concepts
+            <div class="bg-white p-3 rounded-lg border border-gray-200 shadow-sm">
+                <strong class="text-accent-orange">Understand:</strong> Explain ideas or concepts
             </div>
-            <div class="bg-white p-2 rounded border">
-                <strong>Apply:</strong> Use information in new situations
+            <div class="bg-white p-3 rounded-lg border border-gray-200 shadow-sm">
+                <strong class="text-accent-orange">Apply:</strong> Use information in new situations
             </div>
-            <div class="bg-white p-2 rounded border">
-                <strong>Analyze:</strong> Draw connections among ideas
+            <div class="bg-white p-3 rounded-lg border border-gray-200 shadow-sm">
+                <strong class="text-accent-orange">Analyze:</strong> Draw connections among ideas
             </div>
-            <div class="bg-white p-2 rounded border">
-                <strong>Evaluate:</strong> Justify a stand or decision
+            <div class="bg-white p-3 rounded-lg border border-gray-200 shadow-sm">
+                <strong class="text-accent-orange">Evaluate:</strong> Justify a stand or decision
             </div>
-            <div class="bg-white p-2 rounded border">
-                <strong>Create:</strong> Produce new or original work
+            <div class="bg-white p-3 rounded-lg border border-gray-200 shadow-sm">
+                <strong class="text-accent-orange">Create:</strong> Produce new or original work
             </div>
         </div>
     </div>

@@ -112,7 +112,7 @@
     position: absolute;
     top: 8px;
     right: 8px;
-    background: rgba(59, 130, 246, 0.9);
+    background: rgba(228, 88, 38, 0.9); /* Changed from blue to accent-orange */
     color: white;
     border: none;
     border-radius: 50%;
@@ -128,7 +128,7 @@
 }
 
 .proctoring-toggle:hover {
-    background: rgba(37, 99, 235, 0.9);
+    background: rgba(228, 88, 38, 0.9); /* Changed from blue to accent-orange */
     transform: scale(1.1);
 }
 
@@ -177,6 +177,8 @@
         opacity: 1;
     }
 }
+
+/* Remove duplicate dashboard card styles since they're already defined in the base template */
 </style>
 {% endblock %}
 
@@ -221,180 +223,182 @@
     </button>
 </div>
 
-<div class="bg-white rounded-lg shadow-md p-6" id="examContainer">
-    <!-- Header -->
-    <div class="flex justify-between items-center mb-6">
-        <h1 class="text-2xl font-bold">{{ attempt.exam.title }}</h1>
-        <div class="text-lg font-semibold bg-red-100 text-red-800 py-1 px-3 rounded">
-            <span id="timer">{{ duration|default:60 }}:00</span>
+<div class="dashboard-card" id="examContainer">
+    <div class="dashboard-card-body">
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+            <h1 class="text-2xl font-bold text-primary">{{ attempt.exam.title }}</h1>
+            <div class="text-lg font-semibold bg-accent-red text-white py-1 px-3 rounded">
+                <span id="timer">{{ duration|default:60 }}:00</span>
+            </div>
         </div>
-    </div>
 
-    <!-- Progress Bar -->
-    <div class="mb-6">
-        <div class="flex justify-between items-center mb-2">
-            <span class="text-sm font-medium text-gray-700">Progress</span>
-            <span class="text-sm text-gray-500" id="progressText">0 of {{ questions|length }} answered</span>
+        <!-- Progress Bar -->
+        <div class="mb-6">
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-sm font-medium text-gray-700">Progress</span>
+                <span class="text-sm text-gray-500" id="progressText">0 of {{ questions|length }} answered</span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-2">
+                <div class="bg-accent-orange h-2 rounded-full transition-all duration-300" id="progressBar" style="width: 0%"></div>
+            </div>
         </div>
-        <div class="w-full bg-gray-200 rounded-full h-2">
-            <div class="bg-blue-600 h-2 rounded-full transition-all duration-300" id="progressBar" style="width: 0%"></div>
-        </div>
-    </div>
 
-    <form method="post" id="examForm">
-        {% csrf_token %}
-        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
-            <!-- Question Display Area -->
-            <div class="lg:col-span-3">
-                <!-- Single Question Container -->
-                <div id="questionContainer" class="mb-6 p-6 border rounded-lg bg-gray-50">
-                    {% for question in questions %}
-                    <div class="question-slide {% if not forloop.first %}hidden{% endif %}" data-question-index="{{ forloop.counter0 }}" data-question-id="{{ question.id }}">
-                        <div class="flex justify-between items-center mb-4">
-                            <h2 class="text-xl font-semibold">Question {{ forloop.counter }} of {{ questions|length }}</h2>
-                            <span class="bg-blue-100 text-blue-800 py-1 px-3 rounded-full text-sm font-medium">{{ question.topic.name }}</span>
-                        </div>
+        <form method="post" id="examForm">
+            {% csrf_token %}
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <!-- Question Display Area -->
+                <div class="lg:col-span-3">
+                    <!-- Single Question Container -->
+                    <div id="questionContainer" class="mb-6 p-6 border rounded-lg bg-light-beige">
+                        {% for question in questions %}
+                        <div class="question-slide {% if not forloop.first %}hidden{% endif %}" data-question-index="{{ forloop.counter0 }}" data-question-id="{{ question.id }}">
+                            <div class="flex justify-between items-center mb-4">
+                                <h2 class="text-xl font-semibold text-primary">Question {{ forloop.counter }} of {{ questions|length }}</h2>
+                                <span class="bg-accent-orange text-primary py-1 px-3 rounded-full text-sm font-medium">{{ question.topic.name }}</span>
+                            </div>
 
-                        <div class="mb-6">
-                            <p class="text-lg leading-relaxed">{{ question.text }}</p>
-                        </div>
+                            <div class="mb-6">
+                                <p class="text-lg leading-relaxed text-gray-800">{{ question.text }}</p>
+                            </div>
 
-                        <div class="space-y-3">
-                            {% if question.question_type == 'mcq' %}
-                                {% if question.choices.exists %}
-                                    <!-- Multiple Choice with actual choices -->
+                            <div class="space-y-3">
+                                {% if question.question_type == 'mcq' %}
+                                    {% if question.choices.exists %}
+                                        <!-- Multiple Choice with actual choices -->
+                                        <div>
+                                            <label class="block font-medium mb-3 text-gray-700">Select your answer:</label>
+                                            <div class="space-y-2">
+                                                {% for choice in question.choices.all %}
+                                                <label class="flex items-center p-3 border rounded-lg hover:bg-accent-orange/10 cursor-pointer transition-colors">
+                                                    <input type="radio" name="question_{{ question.id }}" value="{{ choice.choice_text }}" class="mr-3 text-accent-orange focus:ring-accent-orange">
+                                                    <span class="font-medium text-gray-800 mr-2">{{ choice.choice_letter }}.</span>
+                                                    <span class="text-gray-700">{{ choice.choice_text }}</span>
+                                                </label>
+                                                {% endfor %}
+                                            </div>
+                                        </div>
+                                    {% else %}
+                                        <!-- Fallback text input for MCQ without choices -->
+                                        <div>
+                                            <label class="block font-medium mb-2 text-gray-700">Your Answer:</label>
+                                            <input type="text" name="question_{{ question.id }}" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-accent-orange focus:border-accent-orange" placeholder="Enter your answer">
+                                        </div>
+                                    {% endif %}
+                                {% elif question.question_type == 'tf' %}
                                     <div>
-                                        <label class="block font-medium mb-3 text-gray-700">Select your answer:</label>
+                                        <label class="block font-medium mb-3 text-gray-700">Select True or False:</label>
                                         <div class="space-y-2">
-                                            {% for choice in question.choices.all %}
-                                            <label class="flex items-center p-3 border rounded-lg hover:bg-blue-50 cursor-pointer transition-colors">
-                                                <input type="radio" name="question_{{ question.id }}" value="{{ choice.choice_text }}" class="mr-3 text-blue-600 focus:ring-blue-500">
-                                                <span class="font-medium text-gray-800 mr-2">{{ choice.choice_letter }}.</span>
-                                                <span class="text-gray-700">{{ choice.choice_text }}</span>
+                                            <label class="flex items-center p-3 border rounded-lg hover:bg-accent-orange/10 cursor-pointer transition-colors">
+                                                <input type="radio" name="question_{{ question.id }}" value="True" class="mr-3 text-accent-orange focus:ring-accent-orange">
+                                                <span class="text-gray-700">True</span>
                                             </label>
-                                            {% endfor %}
+                                            <label class="flex items-center p-3 border rounded-lg hover:bg-accent-orange/10 cursor-pointer transition-colors">
+                                                <input type="radio" name="question_{{ question.id }}" value="False" class="mr-3 text-accent-orange focus:ring-accent-orange">
+                                                <span class="text-gray-700">False</span>
+                                            </label>
                                         </div>
                                     </div>
-                                {% else %}
-                                    <!-- Fallback text input for MCQ without choices -->
+                                {% elif question.question_type == 'sa' or question.question_type == 'la' %}
                                     <div>
                                         <label class="block font-medium mb-2 text-gray-700">Your Answer:</label>
-                                        <input type="text" name="question_{{ question.id }}" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Enter your answer">
+                                        <textarea name="question_{{ question.id }}" rows="{% if question.question_type == 'la' %}6{% else %}4{% endif %}" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-accent-orange focus:border-accent-orange resize-vertical" placeholder="Enter your answer here..."></textarea>
                                     </div>
                                 {% endif %}
-                            {% elif question.question_type == 'tf' %}
-                                <div>
-                                    <label class="block font-medium mb-3 text-gray-700">Select True or False:</label>
-                                    <div class="space-y-2">
-                                        <label class="flex items-center p-3 border rounded-lg hover:bg-blue-50 cursor-pointer transition-colors">
-                                            <input type="radio" name="question_{{ question.id }}" value="True" class="mr-3 text-blue-600 focus:ring-blue-500">
-                                            <span class="text-gray-700">True</span>
-                                        </label>
-                                        <label class="flex items-center p-3 border rounded-lg hover:bg-blue-50 cursor-pointer transition-colors">
-                                            <input type="radio" name="question_{{ question.id }}" value="False" class="mr-3 text-blue-600 focus:ring-blue-500">
-                                            <span class="text-gray-700">False</span>
-                                        </label>
-                                    </div>
-                                </div>
-                            {% elif question.question_type == 'sa' or question.question_type == 'la' %}
-                                <div>
-                                    <label class="block font-medium mb-2 text-gray-700">Your Answer:</label>
-                                    <textarea name="question_{{ question.id }}" rows="{% if question.question_type == 'la' %}6{% else %}4{% endif %}" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-vertical" placeholder="Enter your answer here..."></textarea>
-                                </div>
-                            {% endif %}
+                            </div>
                         </div>
-                    </div>
-                    {% endfor %}
-                </div>
-
-                <!-- Navigation Buttons -->
-                <div class="flex justify-between items-center">
-                    <button type="button" id="prevBtn" class="bg-gray-500 hover:bg-gray-600 text-white py-2 px-6 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled>
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-                        </svg>
-                        Previous
-                    </button>
-
-                    <div class="flex space-x-3">
-                        <button type="button" id="saveBtn" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-6 rounded-lg font-medium transition-colors">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3-3m0 0l-3 3m3-3v12" />
-                            </svg>
-                            Save Progress
-                        </button>
-                        <button type="submit" id="submitBtn" class="bg-green-500 hover:bg-green-600 text-white py-2 px-6 rounded-lg font-medium transition-colors">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            Submit Exam
-                        </button>
-                    </div>
-
-                    <button type="button" id="nextBtn" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-6 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                        Next
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline ml-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                        </svg>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Navigation Sidebar -->
-            <div class="lg:col-span-1">
-                <div class="border rounded-lg p-4 bg-white sticky top-4">
-                    <h3 class="font-semibold mb-4 text-gray-800">Question Navigation</h3>
-                    <div class="grid grid-cols-5 gap-2 mb-4" id="questionNavigation">
-                        {% for question in questions %}
-                        <button type="button"
-                                class="question-nav-btn w-10 h-10 rounded-lg text-sm font-medium flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 bg-gray-100 text-gray-600 hover:bg-gray-200"
-                                data-question-index="{{ forloop.counter0 }}"
-                                title="Go to Question {{ forloop.counter }}">
-                            <span>{{ forloop.counter }}</span>
-                        </button>
                         {% endfor %}
                     </div>
 
-                    <!-- Legend -->
-                    <div class="pt-4 border-t border-gray-200">
-                        <h4 class="font-medium mb-3 text-gray-700">Legend</h4>
-                        <div class="space-y-2 text-sm">
-                            <div class="flex items-center">
-                                <div class="w-4 h-4 bg-blue-500 rounded mr-3"></div>
-                                <span class="text-gray-600">Current Question</span>
-                            </div>
-                            <div class="flex items-center">
-                                <div class="w-4 h-4 bg-green-100 border-2 border-green-500 rounded mr-3"></div>
-                                <span class="text-gray-600">Answered</span>
-                            </div>
-                            <div class="flex items-center">
-                                <div class="w-4 h-4 bg-gray-100 rounded mr-3"></div>
-                                <span class="text-gray-600">Not Answered</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Quick Stats -->
-                    <div class="mt-4 pt-4 border-t border-gray-200">
-                        <div class="text-center">
-                            <div class="text-2xl font-bold text-blue-600" id="answeredCount">0</div>
-                            <div class="text-sm text-gray-500">Questions Answered</div>
-                        </div>
-                    </div>
-
-                    <!-- Auto-save Status -->
-                    <div class="mt-4 pt-4 border-t border-gray-200">
-                        <div class="flex items-center justify-center text-sm text-gray-500" id="autoSaveStatus">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    <!-- Navigation Buttons -->
+                    <div class="flex flex-col sm:flex-row justify-between items-center gap-4">
+                        <button type="button" id="prevBtn" class="btn-secondary py-2 px-6 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
+                            <svg class="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                             </svg>
-                            Auto-save enabled
+                            Previous
+                        </button>
+
+                        <div class="flex flex-wrap gap-3 justify-center">
+                            <button type="button" id="saveBtn" class="btn-secondary py-2 px-6 rounded-lg">
+                                <svg class="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3-3m0 0l-3 3m3-3v12" />
+                                </svg>
+                                Save Progress
+                            </button>
+                            <button type="submit" id="submitBtn" class="btn-primary py-2 px-6 rounded-lg">
+                                <svg class="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                Submit Exam
+                            </button>
+                        </div>
+
+                        <button type="button" id="nextBtn" class="btn-primary py-2 px-6 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
+                            Next
+                            <svg class="w-4 h-4 inline ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Navigation Sidebar -->
+                <div class="lg:col-span-1">
+                    <div class="border rounded-lg p-4 bg-white sticky top-4">
+                        <h3 class="font-semibold mb-4 text-primary">Question Navigation</h3>
+                        <div class="grid grid-cols-5 gap-2 mb-4" id="questionNavigation">
+                            {% for question in questions %}
+                            <button type="button"
+                                    class="question-nav-btn w-10 h-10 rounded-lg text-sm font-medium flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent-orange focus:ring-offset-1 bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                    data-question-index="{{ forloop.counter0 }}"
+                                    title="Go to Question {{ forloop.counter }}">
+                                <span>{{ forloop.counter }}</span>
+                            </button>
+                            {% endfor %}
+                        </div>
+
+                        <!-- Legend -->
+                        <div class="pt-4 border-t border-gray-200">
+                            <h4 class="font-medium mb-3 text-gray-700">Legend</h4>
+                            <div class="space-y-2 text-sm">
+                                <div class="flex items-center">
+                                    <div class="w-4 h-4 bg-accent-orange rounded mr-3"></div>
+                                    <span class="text-gray-600">Current Question</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <div class="w-4 h-4 bg-green-100 border-2 border-green-500 rounded mr-3"></div>
+                                    <span class="text-gray-600">Answered</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <div class="w-4 h-4 bg-gray-100 rounded mr-3"></div>
+                                    <span class="text-gray-600">Not Answered</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Stats -->
+                        <div class="mt-4 pt-4 border-t border-gray-200">
+                            <div class="text-center">
+                                <div class="text-2xl font-bold text-accent-orange" id="answeredCount">0</div>
+                                <div class="text-sm text-gray-500">Questions Answered</div>
+                            </div>
+                        </div>
+
+                        <!-- Auto-save Status -->
+                        <div class="mt-4 pt-4 border-t border-gray-200">
+                            <div class="flex items-center justify-center text-sm text-gray-500" id="autoSaveStatus">
+                                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                Auto-save enabled
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
-    </form>
+        </form>
+    </div>
 </div>
 
 
@@ -1070,6 +1074,6 @@ document.addEventListener('DOMContentLoaded', function() {
             e.preventDefault();
             e.returnValue = 'You have unsaved changes. Are you sure you want to leave?';
         }
-});
+    });
 </script>
 {% endblock %}

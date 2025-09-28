@@ -158,10 +158,52 @@ def edit_question(request, question_id):
         form = QuestionForm(request.POST, instance=question)
         if form.is_valid():
             form.save()
+            
+            # Handle multiple choice options if question type is MCQ
+            if question.question_type == 'mcq':
+                # Delete existing choices
+                question.choices.all().delete()
+                
+                # Get choice data from POST
+                choice_count = 0
+                correct_answer_index = request.POST.get('correct_answer')
+
+                # Process each choice
+                for key in request.POST.keys():
+                    if key.startswith('choice_text_'):
+                        index = key.split('_')[-1]
+                        choice_text = request.POST.get(key, '').strip()
+                        choice_letter = request.POST.get(f'choice_letter_{index}', '')
+
+                        if choice_text and choice_letter:  # Only save non-empty choices
+                            is_correct = (correct_answer_index == index)
+                            QuestionChoice.objects.create(
+                                question=question,
+                                choice_letter=choice_letter,
+                                choice_text=choice_text,
+                                is_correct=is_correct,
+                                order=int(index)
+                            )
+                            choice_count += 1
+
+                # Validate that MCQ has at least 2 choices and one correct answer
+                if choice_count < 2:
+                    messages.error(request, 'Multiple choice questions must have at least 2 choices.')
+                    return redirect('testbank:edit_question', question_id=question.id)
+
+                if not correct_answer_index:
+                    messages.error(request, 'Please select the correct answer for the multiple choice question.')
+                    return redirect('testbank:edit_question', question_id=question.id)
+            
             messages.success(request, 'Question updated successfully!')
             return redirect('testbank:question_detail', question_id=question.id)
     else:
         form = QuestionForm(instance=question)
+    
+    # Get existing choices for MCQ
+    choices = None
+    if question.question_type == 'mcq':
+        choices = question.choices.all().order_by('order', 'choice_letter')
     
     topics = Topic.objects.all()
     bloom_levels = BloomLevel.objects.all()
@@ -169,7 +211,8 @@ def edit_question(request, question_id):
         'form': form,
         'question': question,
         'topics': topics,
-        'bloom_levels': bloom_levels
+        'bloom_levels': bloom_levels,
+        'choices': choices
     })
 
 @login_required

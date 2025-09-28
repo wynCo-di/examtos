@@ -3,27 +3,45 @@
 {% block title %}My Exams - EXAMTOS{% endblock %}
 
 {% block student_content %}
+<style>
+    .dashboard-card {
+        background-color: white;
+        border-radius: 0.75rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        border: 1px solid #e5e7eb;
+        transition: all 0.3s ease;
+    }
+    .dashboard-card:hover {
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    }
+    .dashboard-card-header {
+        padding: 1.5rem 1.5rem 1rem;
+        border-bottom: 1px solid #e5e7eb;
+    }
+    .dashboard-card-body {
+        padding: 1.5rem;
+    }
+</style>
+
 <!-- Header Section -->
 <div class="mb-8">
-    <div class="bg-gradient-to-r from-green-600 to-emerald-700 rounded-xl shadow-lg p-8 text-white">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-3xl font-bold mb-2">My Exams</h1>
-                <p class="text-green-100 text-lg">View available exams and track your progress</p>
-            </div>
-            <div class="flex items-center space-x-4">
-                <div class="hidden md:block bg-white/10 backdrop-blur-sm rounded-lg p-4">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-green-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
+    <div class="dashboard-card">
+        <div class="dashboard-card-body">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between">
+                <div class="mb-4 lg:mb-0">
+                    <h1 class="text-3xl font-bold text-primary mb-2">My Exams</h1>
+                    <p class="text-gray-600">View available exams and track your progress</p>
                 </div>
-                <a href="{% url 'exams:enter_token' %}"
-                   class="bg-white/20 backdrop-blur-sm hover:bg-white/30 text-white font-semibold py-3 px-6 rounded-lg transition-all duration-200 flex items-center shadow-lg">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1721 9z" />
-                    </svg>
-                    Enter Token
-                </a>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <a href="{% url 'exams:enter_token' %}"
+                       class="btn-primary inline-flex items-center justify-center px-4 py-2 rounded-lg">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
+                                  d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1721 9z"></path>
+                        </svg>
+                        Enter Token
+                    </a>
+                </div>
             </div>
         </div>
     </div>
@@ -50,22 +68,15 @@
 {% endif %}
 
 <!-- Available Exams Section -->
-<div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-8">
-    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 px-8 py-6 border-b border-gray-200">
+<div class="dashboard-card mb-8">
+    <div class="dashboard-card-header">
         <div class="flex items-center justify-between">
-            <div class="flex items-center">
-                <div class="bg-blue-100 rounded-lg p-3 mr-4">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                </div>
-                <div>
-                    <h2 class="text-xl font-semibold text-gray-900">Available Exams</h2>
-                    <p class="text-gray-600 text-sm">Exams you can take right now</p>
-                </div>
+            <div>
+                <h2 class="text-xl font-semibold text-primary">Available Exams</h2>
+                <p class="text-sm text-gray-600 mt-1">Exams you can take right now</p>
             </div>
             <div class="text-right">
-                <div class="text-2xl font-bold text-blue-600">{{ available_exams|length }}</div>
+                <div class="text-2xl font-bold text-primary">{{ available_exams|length }}</div>
                 <div class="text-sm text-gray-500">Available</div>
             </div>
         </div>
@@ -74,24 +85,24 @@
     {% if available_exams %}
         <div class="divide-y divide-gray-200">
             {% for exam in available_exams %}
-            <div class="p-6 hover:bg-gray-50 transition-colors">
+            <div class="p-6 hover:bg-light-beige transition-colors">
                 <div class="flex items-center justify-between">
                     <div class="flex-1">
                         <div class="flex items-start justify-between">
                             <div class="flex-1">
-                                <h3 class="text-lg font-semibold text-gray-900 mb-2">{{ exam.title }}</h3>
+                                <h3 class="text-lg font-semibold text-primary mb-2">{{ exam.title }}</h3>
                                 {% if exam.description %}
                                     <p class="text-gray-600 text-sm mb-3">{{ exam.description|truncatewords:20 }}</p>
                                 {% endif %}
                                 <div class="flex items-center space-x-6 text-sm text-gray-500">
                                     <div class="flex items-center">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
                                         Duration: {{ exam.duration_minutes|default:"Not specified" }} minutes
                                     </div>
                                     <div class="flex items-center">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                                         </svg>
                                         {{ exam.created_by.get_full_name|default:exam.created_by.username }}
@@ -102,8 +113,8 @@
                                 {% for token in exam.tokens.all %}
                                     {% if token.student == user and not token.is_used %}
                                         <a href="{% url 'exams:access_exam' token=token.token %}"
-                                           class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition-colors shadow-sm">
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                           class="btn-primary inline-flex items-center px-4 py-2 rounded-lg">
+                                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                                             </svg>
                                             Start Exam
@@ -120,7 +131,7 @@
     {% else %}
         <div class="text-center py-16">
             <div class="mx-auto h-24 w-24 text-gray-400 mb-6">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                 </svg>
             </div>
@@ -130,8 +141,8 @@
             </p>
             <div class="space-y-4">
                 <a href="{% url 'exams:enter_token' %}"
-                   class="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-lg shadow-sm text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                   class="btn-primary inline-flex items-center px-6 py-3 rounded-lg">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1721 9z" />
                     </svg>
                     Enter Exam Token
@@ -140,23 +151,17 @@
         </div>
     {% endif %}
 </div>
+
 <!-- Completed Exams Section -->
-<div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-    <div class="bg-gradient-to-r from-purple-50 to-pink-50 px-8 py-6 border-b border-gray-200">
+<div class="dashboard-card">
+    <div class="dashboard-card-header">
         <div class="flex items-center justify-between">
-            <div class="flex items-center">
-                <div class="bg-purple-100 rounded-lg p-3 mr-4">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                </div>
-                <div>
-                    <h2 class="text-xl font-semibold text-gray-900">Completed Exams</h2>
-                    <p class="text-gray-600 text-sm">Your exam history and results</p>
-                </div>
+            <div>
+                <h2 class="text-xl font-semibold text-primary">Completed Exams</h2>
+                <p class="text-sm text-gray-600 mt-1">Your exam history and results</p>
             </div>
             <div class="text-right">
-                <div class="text-2xl font-bold text-purple-600">{{ attempted_exams_with_attempts|length }}</div>
+                <div class="text-2xl font-bold text-primary">{{ attempted_exams_with_attempts|length }}</div>
                 <div class="text-sm text-gray-500">Completed</div>
             </div>
         </div>
@@ -166,31 +171,31 @@
         <div class="divide-y divide-gray-200">
             {% for exam_with_attempts in attempted_exams_with_attempts %}
                 {% for attempt in exam_with_attempts.attempts %}
-                <div class="p-6 hover:bg-gray-50 transition-colors">
+                <div class="p-6 hover:bg-light-beige transition-colors">
                     <div class="flex items-center justify-between">
                         <div class="flex-1">
                             <div class="flex items-start justify-between">
                                 <div class="flex-1">
-                                    <h3 class="text-lg font-semibold text-gray-900 mb-2">{{ exam_with_attempts.exam.title }}</h3>
+                                    <h3 class="text-lg font-semibold text-primary mb-2">{{ exam_with_attempts.exam.title }}</h3>
                                     <div class="flex items-center space-x-6 text-sm text-gray-500 mb-3">
                                         <div class="flex items-center">
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h8a2 2 0 012 2v4m-4 8V9a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h8a2 2 0 002-2z" />
                                             </svg>
                                             Submitted: {{ attempt.completed_at|date:"M d, Y H:i" }}
                                         </div>
                                         <div class="flex items-center">
                                             {% if attempt.is_graded %}
-                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-accent-orange text-primary">
+                                                    <svg class="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                                                        <path fill-rule="evenodd" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" clip-rule="evenodd"></path>
                                                     </svg>
                                                     Graded
                                                 </span>
                                             {% else %}
-                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-light-beige text-primary">
+                                                    <svg class="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                                                        <path fill-rule="evenodd" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" clip-rule="evenodd"></path>
                                                     </svg>
                                                     Under Review
                                                 </span>
@@ -199,15 +204,15 @@
                                     </div>
                                     {% if attempt.is_graded %}
                                         <div class="flex items-center">
-                                            <span class="text-2xl font-bold text-green-600 mr-2">{{ attempt.score|default:"0" }}%</span>
+                                            <span class="text-2xl font-bold text-primary mr-2">{{ attempt.score|default:"0" }}%</span>
                                             <span class="text-sm text-gray-500">Final Score</span>
                                         </div>
                                     {% endif %}
                                 </div>
                                 <div class="ml-6">
                                     <a href="{% url 'exams:exam_results' attempt.id %}"
-                                       class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors shadow-sm">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                       class="btn-secondary inline-flex items-center px-4 py-2 rounded-lg">
+                                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                         </svg>
@@ -224,7 +229,7 @@
     {% else %}
         <div class="text-center py-16">
             <div class="mx-auto h-24 w-24 text-gray-400 mb-6">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
             </div>

@@ -78,6 +78,37 @@ def generate_exam_page(request):
     # For GET requests, show the form
     templates = TestTemplate.objects.filter(created_by=request.user)
     recent_exams = Exam.objects.filter(created_by=request.user).order_by('-created_at')[:5]  # Last 5 exams
+    
+    # Add topic percentage information to recent exams
+    for exam in recent_exams:
+        # Get the template specification cells
+        spec_cells = exam.template.specification_cells.all()
+        
+        # Calculate topic percentages
+        topic_stats = {}
+        total_questions_required = 0
+        
+        # First pass: calculate totals per topic
+        for cell in spec_cells:
+            topic_name = cell.topic.name
+            if topic_name not in topic_stats:
+                topic_stats[topic_name] = {
+                    'required': 0,
+                    'percentage': 0
+                }
+            topic_stats[topic_name]['required'] += cell.question_count
+            total_questions_required += cell.question_count
+        
+        # Calculate percentages for each topic
+        for topic_name, stats in topic_stats.items():
+            if total_questions_required > 0:
+                stats['percentage'] = round((stats['required'] / total_questions_required) * 100, 1)
+            else:
+                stats['percentage'] = 0
+        
+        # Attach topic stats to exam object
+        exam.topic_stats = topic_stats
+    
     return render(request, 'exams/generate_exam.html', {
         'templates': templates,
         'recent_exams': recent_exams
@@ -372,6 +403,182 @@ def generate_tokens_page(request):
     }
 
     return render(request, 'exams/generate_tokens.html', context)
+
+@login_required
+def generate_exam_tokens(request):
+    """Generate tokens for students to access an exam"""
+    if request.method == 'POST':
+        try:
+            exam_id = request.POST.get('exam_id')
+            student_ids = request.POST.getlist('student_ids')
+            expires_in_hours = int(request.POST.get('expires_in_hours', 24))
+            
+            # Get the exam
+            try:
+                exam = Exam.objects.get(id=exam_id)
+            except Exam.DoesNotExist:
+                return JsonResponse({'error': 'Exam not found'}, status=404)
+            
+            # Generate tokens for each student
+            tokens = []
+            import uuid
+            from datetime import timedelta
+            
+            for student_id in student_ids:
+                try:
+                    student = User.objects.get(id=student_id)
+                except User.DoesNotExist:
+                    continue  # Skip if student not found
+
+                # Check if token already exists for this exam-student combination
+                existing_token = ExamToken.objects.filter(
+                    exam=exam,
+                    student=student
+                ).first()
+
+                if existing_token:
+                    # Update existing token with new expiration time
+                    existing_token.expires_at = timezone.now() + timedelta(hours=expires_in_hours)
+                    existing_token.is_used = False  # Reset used status
+                    existing_token.save()
+
+                    tokens.append({
+                        'token': existing_token.token,
+                        'student_id': student.id,
+                        'expires_at': existing_token.expires_at.isoformat(),
+                        'status': 'updated'
+                    })
+                else:
+                    # Generate unique token
+                    token_str = str(uuid.uuid4())
+
+                    # Calculate expiration time
+                    expires_at = timezone.now() + timedelta(hours=expires_in_hours)
+
+                    # Create new token
+                    token = ExamToken.objects.create(
+                        exam=exam,
+                        student=student,
+                        token=token_str,
+                        expires_at=expires_at
+                    )
+
+                    tokens.append({
+                        'token': token.token,
+                        'student_id': student.id,
+                        'expires_at': token.expires_at.isoformat(),
+                        'status': 'created'
+                    })
+            
+            return JsonResponse({
+                'exam_id': exam_id,
+                'tokens': tokens
+            }, status=201)
+            
+        except json.JSONDecodeError:
+            return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+    
+    return JsonResponse({'error': 'Method not allowed'}, status=405)
+
+@login_required
+def validate_template_for_generation(request):
+    if request.method == 'POST':
+        try:
+            data = json.loads(request.body)
+            template_id = data.get('template_id')
+            
+            # Get the template
+            template = get_object_or_404(TestTemplate, id=template_id, created_by=request.user)
+            
+            # Check if template has specification cells
+            spec_cells = template.specification_cells.all()
+            if not spec_cells.exists():
+                return JsonResponse({'valid': False, 'error': 'Template has no specification cells'}, status=200)
+            
+            # Group cells by topic to calculate percentages
+            topic_stats = {}
+            total_questions_required = 0
+            
+            # First pass: calculate totals per topic
+            for cell in spec_cells:
+                topic_name = cell.topic.name
+                if topic_name not in topic_stats:
+                    topic_stats[topic_name] = {
+                        'required': 0,
+                        'available': 0,
+                        'cells': []
+                    }
+                topic_stats[topic_name]['required'] += cell.question_count
+                total_questions_required += cell.question_count
+                
+                # Count available questions for this cell
+                available_for_cell = cell.topic.questions.filter(
+                    bloom_level=cell.bloom_level,
+                    created_by=request.user
+                ).count()
+                
+                topic_stats[topic_name]['available'] += available_for_cell
+                
+                # Store cell details
+                topic_stats[topic_name]['cells'].append({
+                    'bloom_level': cell.bloom_level.name,
+                    'required': cell.question_count,
+                    'available': available_for_cell
+                })
+            
+            # Calculate percentages for each topic
+            for topic_name, stats in topic_stats.items():
+                if total_questions_required > 0:
+                    stats['percentage'] = round((stats['required'] / total_questions_required) * 100, 1)
+                else:
+                    stats['percentage'] = 0
+            
+            # Validate that there are enough questions for each cell
+            validation_results = []
+            is_valid = True
+            
+            for cell in spec_cells:
+                # Count available questions for this cell (belonging to the user)
+                question_count = cell.topic.questions.filter(
+                    bloom_level=cell.bloom_level,
+                    created_by=request.user
+                ).count()
+                
+                if question_count < cell.question_count:
+                    is_valid = False
+                    validation_results.append({
+                        'topic': cell.topic.name,
+                        'bloom_level': cell.bloom_level.name,
+                        'required': cell.question_count,
+                        'available': question_count,
+                        'status': 'insufficient'
+                    })
+                else:
+                    validation_results.append({
+                        'topic': cell.topic.name,
+                        'bloom_level': cell.bloom_level.name,
+                        'required': cell.question_count,
+                        'available': question_count,
+                        'status': 'sufficient'
+                    })
+            
+            return JsonResponse({
+                'valid': is_valid,
+                'template_id': template_id,
+                'validation_results': validation_results,
+                'topic_stats': topic_stats,
+                'total_questions_required': total_questions_required
+            }, status=200)
+            
+        except json.JSONDecodeError:
+            return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+    
+    return JsonResponse({'error': 'Method not allowed'}, status=405)
+
 
 @login_required
 def generate_exam_tokens(request):
